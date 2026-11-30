@@ -1141,7 +1141,19 @@ export default class PaintAction {
         var screenMatrix = Paint.root.getScreenCTM();
         var globalPoint = pt2.matrixTransform(screenMatrix.inverse());
         // screenMatrix should include the currentScale, if it doesn't match, apply scaling
-        if (screenMatrix.a != Paint.currentZoom) {
+        // Mirise Junior (Web): modern browsers include the CSS scale(currentZoom)
+        // transform of #maincanvas in getScreenCTM(), but the matrix is float32,
+        // so screenMatrix.a never exactly equals the double Paint.currentZoom and
+        // the original != test always applied the scaling a second time (every
+        // drawn point shifted toward the top-left by 1/currentZoom). Decide from
+        // the layout scale instead: if screenMatrix.a is closer to
+        // layoutScale * currentZoom the matrix already includes the zoom and no
+        // correction is needed; if it is closer to layoutScale alone (old
+        // WebViews whose getScreenCTM ignored CSS transforms), apply it.
+        var layoutScale = mc.offsetWidth / Number(Paint.root.getAttribute('width'));
+        var withZoom = Math.abs(screenMatrix.a - (layoutScale * Paint.currentZoom));
+        var withoutZoom = Math.abs(screenMatrix.a - layoutScale);
+        if (withoutZoom < withZoom) {
             globalPoint.x = globalPoint.x / Paint.currentZoom;
             globalPoint.y = globalPoint.y / Paint.currentZoom;
         }
