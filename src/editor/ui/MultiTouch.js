@@ -18,14 +18,71 @@
  * whichever drag is being processed (the caret is swapped per drag in
  * ScriptsPane.blockFeedback, and a dropping drag refreshes its caret
  * and dragList before ScriptsPane.dropBlock runs).
+ *
+ * Stage 3: while a stack is held, a second finger works on it, as in
+ * Antmarch. Pressing a held block and moving splits the stack there
+ * (ScriptsPane.pickSplitBlock); tapping a held block drops the tail
+ * from that block in place (head tap drops the whole stack); tapping
+ * a block of another strip attaches the held stack right after it;
+ * tapping empty space near a seam attaches the held stack there.
  */
 
 import ScratchJr from '../ScratchJr';
 import ScriptsPane from './ScriptsPane';
+import Events from '../../utils/Events';
 import {gn, localx, localy, scaleMultiplier, hit3DRect} from '../../utils/lib';
 
 const contexts = new Map(); // pointerId -> drag context
 let installed = false;
+
+function firstPicked () {
+    for (const ctx of contexts.values()) {
+        if (ctx.picked) {
+            return ctx;
+        }
+    }
+    return null;
+}
+
+function rectHit (el, x, y) {
+    var r = el.getBoundingClientRect();
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+}
+
+// Which held stack's block is at this point, if any (topmost first).
+function ghostHit (x, y) {
+    var picked = [];
+    for (const ctx of contexts.values()) {
+        if (ctx.picked) {
+            picked.push(ctx);
+        }
+    }
+    for (var c = picked.length - 1; c >= 0; c--) {
+        var list = picked[c].dragList || [];
+        for (var i = list.length - 1; i >= 0; i--) {
+            if (list[i].div && rectHit(list[i].div, x, y)) {
+                return {ctx: picked[c], block: list[i], index: i};
+            }
+        }
+    }
+    return null;
+}
+
+function fakeEvent (x, y) {
+    return {
+        clientX: x,
+        clientY: y,
+        preventDefault: function () {}
+    };
+}
+
+// A held drag finished programmatically (tap actions): its pointer
+// is still down, but from here on it must be inert.
+function consume (ctx) {
+    contexts.delete(ctx.pointerId);
+    ctx.picked = false;
+    ctx.consumed = true;
+}
 
 export default class MultiTouch {
     static install () {
@@ -58,6 +115,32 @@ export default class MultiTouch {
         if (ScratchJr.onHold) {
             return;
         }
+        var held = firstPicked();
+        if (held) {
+            // A press on a held stack: split / tap-detach candidate.
+            var g = ghostHit(e.clientX, e.clientY);
+            if (g) {
+                contexts.set(e.pointerId, {
+                    multiTouch: true,
+                    pointerId: e.pointerId,
+                    kind: 'ghost',
+                    heldCtx: g.ctx,
+                    splitBlock: g.block,
+                    splitIndex: g.index,
+                    thumbnail: null,
+                    canvas: null,
+                    dragList: null,
+                    caret: null,
+                    picked: false,
+                    startx: e.clientX,
+                    starty: e.clientY,
+                    mousex: e.clientX,
+                    mousey: e.clientY
+                });
+                e.preventDefault();
+                return;
+            }
+        }
         var scEl = ScratchJr.getActiveScript();
         if (!scEl || !scEl.owner || !e.target || !scEl.contains(e.target)) {
             return;
@@ -86,8 +169,10 @@ export default class MultiTouch {
                 multiTouch: true,
                 pointerId: e.pointerId,
                 thumbnail: ths,
+                attachHeld: held || null,
                 canvas: null,
                 dragList: null,
+                caret: null,
                 picked: false,
                 startx: e.clientX,
                 starty: e.clientY,
@@ -96,6 +181,25 @@ export default class MultiTouch {
             });
             e.preventDefault();
             return;
+        }
+        if (held) {
+            // Empty space in the pane while holding: tap-attach candidate.
+            contexts.set(e.pointerId, {
+                multiTouch: true,
+                pointerId: e.pointerId,
+                kind: 'empty',
+                attachHeld: held,
+                thumbnail: null,
+                canvas: null,
+                dragList: null,
+                caret: null,
+                picked: false,
+                startx: e.clientX,
+                starty: e.clientY,
+                mousex: e.clientX,
+                mousey: e.clientY
+            });
+            e.preventDefault();
         }
     }
 
@@ -111,11 +215,32 @@ export default class MultiTouch {
             if (Math.sqrt(dx * dx + dy * dy) < 10 * scaleMultiplier) {
                 return;
             }
-            ScriptsPane.prepareToDrag(e, ctx);
-            if (!ctx.canvas) {
+            if (ctx.kind === 'empty') {
+                // Moved without a target: the tap candidate is void.
+                contexts.delete(e.pointerId);
                 return;
             }
-            ctx.picked = true;
+            if (ctx.kind === 'ghost') {
+                // Split the held stack at the pressed block. Revalidate
+                // the index: the held list may have changed meanwhile.
+                var k = (ctx.heldCtx.picked && ctx.heldCtx.dragList) ?
+                    ctx.heldCtx.dragList.indexOf(ctx.splitBlock) : -1;
+                if (k <= 0) {
+                    contexts.delete(e.pointerId);
+                    return;
+                }
+                ctx.splitIndex = k;
+                ScriptsPane.pickSplitBlock(e, ctx);
+                if (!ctx.picked) {
+                    return;
+                }
+            } else {
+                ScriptsPane.prepareToDrag(e, ctx);
+                if (!ctx.canvas) {
+                    return;
+                }
+                ctx.picked = true;
+            }
         }
         ScriptsPane.draggingBlock(e, ctx);
         ctx.mousex = e.clientX;
@@ -129,8 +254,26 @@ export default class MultiTouch {
         }
         contexts.delete(e.pointerId);
         if (!ctx.picked) {
+            if (e.type !== 'pointerup') {
+                return;
+            }
+            if (ctx.kind === 'ghost') {
+                MultiTouch.tapDetach(ctx, e);
+                return;
+            }
+            if (ctx.kind === 'empty') {
+                if (ctx.attachHeld && ctx.attachHeld.picked) {
+                    MultiTouch.tapAttachAt(ctx.attachHeld, ctx.startx, ctx.starty);
+                }
+                return;
+            }
+            if (ctx.attachHeld && ctx.attachHeld.picked && ctx.thumbnail) {
+                // A tap on another strip while holding: attach to it.
+                MultiTouch.tapAttach(ctx.attachHeld, ctx.thumbnail.owner);
+                return;
+            }
             // A tap on a block runs its strip (legacy click behaviour).
-            if (e.type === 'pointerup') {
+            if (ctx.thumbnail) {
                 ScriptsPane.runBlock(e, ctx.thumbnail);
             }
             return;
@@ -139,5 +282,104 @@ export default class MultiTouch {
         // drag's insertion point at the drop position before dropping.
         ScriptsPane.blockFeedback(ctx.canvas.left, ctx.canvas.top, e, ctx);
         ScriptsPane.dropBlock(e, ctx.canvas, ctx);
+    }
+
+    // Drop a held stack where it floats now (its own pointer stays
+    // down but becomes inert).
+    static finishHeld (held, e) {
+        ScriptsPane.blockFeedback(held.canvas.left, held.canvas.top, e, held);
+        ScriptsPane.dropBlock(e, held.canvas, held);
+        consume(held);
+    }
+
+    // Second-finger tap on the held stack itself: the head tap drops
+    // the whole stack in place; a later block drops the tail from
+    // that block in place, and the rest stays held.
+    static tapDetach (ctx, e) {
+        var held = ctx.heldCtx;
+        if (!held || !held.picked || !held.dragList) {
+            return;
+        }
+        var k = held.dragList.indexOf(ctx.splitBlock);
+        if (k < 0) {
+            return;
+        }
+        if (k === 0) {
+            MultiTouch.finishHeld(held, e);
+            return;
+        }
+        var seg = {
+            multiTouch: true,
+            pointerId: -1,
+            kind: 'ghost',
+            heldCtx: held,
+            splitBlock: ctx.splitBlock,
+            splitIndex: k,
+            thumbnail: null,
+            canvas: null,
+            dragList: null,
+            caret: null,
+            picked: false,
+            startx: e.clientX,
+            starty: e.clientY,
+            mousex: e.clientX,
+            mousey: e.clientY
+        };
+        ScriptsPane.pickSplitBlock(e, seg);
+        if (!seg.picked) {
+            return;
+        }
+        ScriptsPane.blockFeedback(seg.canvas.left, seg.canvas.top, e, seg);
+        ScriptsPane.dropBlock(e, seg.canvas, seg);
+    }
+
+    // Second-finger tap on a block of another strip: attach the held
+    // stack right after that block. Hat and end blocks take no attach
+    // (Antmarch rule). The stack is moved to the insertion point and
+    // dropped through the normal path, but only when the insertion
+    // caret really lands after the tapped block; otherwise the stack
+    // is put back and stays held.
+    static tapAttach (held, b) {
+        if (!held || !held.picked || !b || b.aStart || b.anEnd) {
+            return;
+        }
+        var canvas = held.canvas;
+        var dr = Events.dragDiv.getBoundingClientRect();
+        var r = b.div.getBoundingClientRect();
+        var ox = canvas.left;
+        var oy = canvas.top;
+        Events.move3D(canvas, (r.right - dr.left - 6) - ox, (r.top - dr.top) - oy);
+        var fe = fakeEvent(r.left + r.width / 2, r.top + r.height / 2);
+        ScriptsPane.blockFeedback(canvas.left, canvas.top, fe, held);
+        var sc = ScratchJr.getActiveScript().owner;
+        if (sc.flowCaret && sc.flowCaret.prev === b) {
+            ScriptsPane.dropBlock(fe, canvas, held);
+            consume(held);
+        } else {
+            Events.move3D(canvas, ox - canvas.left, oy - canvas.top);
+        }
+    }
+
+    // Second-finger tap on empty space: attach the held stack at the
+    // seam nearest the tap, if any; otherwise leave it held.
+    static tapAttachAt (held, x, y) {
+        if (!held || !held.picked) {
+            return;
+        }
+        var canvas = held.canvas;
+        var dr = Events.dragDiv.getBoundingClientRect();
+        var ox = canvas.left;
+        var oy = canvas.top;
+        Events.move3D(canvas, (x - dr.left) - ox, (y - dr.top) - oy);
+        var fe = fakeEvent(x, y);
+        ScriptsPane.blockFeedback(canvas.left, canvas.top, fe, held);
+        var sc = ScratchJr.getActiveScript().owner;
+        var caret = sc.flowCaret;
+        if (caret && (caret.prev || caret.next || caret.inside)) {
+            ScriptsPane.dropBlock(fe, canvas, held);
+            consume(held);
+        } else {
+            Events.move3D(canvas, ox - canvas.left, oy - canvas.top);
+        }
     }
 }

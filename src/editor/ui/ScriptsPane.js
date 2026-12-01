@@ -141,6 +141,64 @@ export default class ScriptsPane {
         }
     }
 
+    // Mirise Junior stage 3: pick up the tail of a stack another drag
+    // is holding, starting at ctx.splitBlock (ctx.heldCtx holds the
+    // rest). The blocks already float in the drag layer as flat
+    // children of the held canvas, positioned relative to it; rebase
+    // them onto the drag layer (head) and the new canvas (followers)
+    // so nothing moves on screen, and cut the chain at the split.
+    static pickSplitBlock (e, ctx) {
+        if (!ScratchJr.runtime.inactive()) {
+            ScratchJr.stopStrips();
+        }
+        ScriptsPane.cleanCarets();
+        ScratchJr.unfocus(e);
+        var sc = ScratchJr.getActiveScript().owner;
+        var held = ctx.heldCtx;
+        var b = ctx.splitBlock;
+        var list = sc.findGroup(b);
+        held.dragList = held.dragList.slice(0, ctx.splitIndex);
+        held.caretStale = true;
+        ctx.dragList = list;
+        sc.dragList = list;
+        ctx.mousex = e.clientX;
+        ctx.mousey = e.clientY;
+        var canvas = b.div;
+        ctx.canvas = canvas;
+        canvas.origin = 'scripts';
+        var hm = new WebKitCSSMatrix(window.getComputedStyle(held.canvas).webkitTransform);
+        var bm = new WebKitCSSMatrix(window.getComputedStyle(canvas).webkitTransform);
+        var hx = hm.m41 + bm.m41;
+        var hy = hm.m42 + bm.m42;
+        b.detachBlock();
+        if (canvas.parentNode) {
+            canvas.parentNode.removeChild(canvas);
+        }
+        Events.dragDiv.appendChild(canvas);
+        canvas.style.webkitTransform = 'translate3d(' + hx + 'px,' + hy + 'px, 0)';
+        canvas.left = hx;
+        canvas.top = hy;
+        canvas.startx = hx;
+        canvas.starty = hy;
+        canvas.style.zIndex = ScratchJr.dragginLayer;
+        for (var i = 1; i < list.length; i++) {
+            var f = list[i].div;
+            var fm = new WebKitCSSMatrix(window.getComputedStyle(f).webkitTransform);
+            var fx = fm.m41 - bm.m41;
+            var fy = fm.m42 - bm.m42;
+            if (f.parentNode) {
+                f.parentNode.removeChild(f);
+            }
+            canvas.appendChild(f);
+            f.style.webkitTransform = 'translate3d(' + fx + 'px,' + fy + 'px, 0)';
+            f.left = fx;
+            f.top = fy;
+        }
+        sc.prepareCaret(b);
+        ctx.caret = sc.flowCaret;
+        ctx.picked = true;
+    }
+
     ////////////////////////////////////////////////
     //  Events MouseMove
     ////////////////////////////////////////////////
@@ -163,6 +221,17 @@ export default class ScriptsPane {
         var mt = (ctx && ctx.multiTouch) ? ctx : null;
         var script = ScratchJr.getActiveScript().owner;
         if (mt) {
+            if (mt.caretStale) {
+                // This drag's stack changed under it (a split took its
+                // tail): rebuild its caret for the new last block.
+                // prepareCaret reads the Scripts dragList, so point it
+                // at this drag's list first.
+                script.removeCaret();
+                script.dragList = mt.dragList;
+                script.prepareCaret(mt.dragList[0]);
+                mt.caret = script.flowCaret;
+                mt.caretStale = false;
+            }
             // The pane has a single active caret; it belongs to the
             // drag that moved most recently. Swap in this drag's caret
             // (created at pickup) when another drag used the pane last.
