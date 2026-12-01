@@ -7,6 +7,32 @@
 
 <head>
 <title>Junior</title>
+<style>html{visibility:hidden;background:#e8e3ca}</style>
+<script>
+/* The stylesheets are fetched and injected by app.bundle.js from inside
+   window.onload - they are templated with the device scale, so they
+   cannot be plain <link>s. Until they land the browser paints the raw
+   HTML, which is visible on every page change. Hold the page back until
+   the CSS is in, with a timeout so a failed load can never leave the app
+   blank. The colour above is what this page settles on, so the hold is
+   invisible. */
+(function () {
+    function reveal () { document.documentElement.style.visibility = 'visible'; }
+    function styled () {
+        for (var i = 0; i < document.styleSheets.length; i++) {
+            try {
+                if (document.styleSheets[i].cssRules.length > 5) { return true; }
+            } catch (e) { /* unreadable sheet, skip */ }
+        }
+        return false;
+    }
+    var start = Date.now();
+    (function tick () {
+        if (styled() || Date.now() - start > 3000) { reveal(); return; }
+        requestAnimationFrame(tick);
+    })();
+})();
+</script>
 
 <script>
     window.scratchJrPage = 'home';
