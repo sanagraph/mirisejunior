@@ -169,6 +169,31 @@
         return { count: count, current: page.currentSpriteName || null };
     }
 
+    // Which build is actually running, and what the back guard has seen.
+    // A report is worth little without this: the HTTP cache holds
+    // webshim.js for 600 seconds, so a device can easily be running an
+    // older shim than the one that was just published.
+    function shimInfo() {
+        var out = {};
+        try {
+            var s = window.MiriseShim;
+            if (s) {
+                out.build = s.build;
+                out.backGuard = s.backGuard;
+                out.pushes = s.pushes;
+                out.pops = s.pops;
+                out.lastPop = s.lastPop;
+                out.standalone = s.standalone;
+            } else {
+                out.build = 'none (old shim)';
+            }
+            out.historyLength = history.length;
+            out.historyState = history.state && history.state.mirise ? 'sentinel' : String(history.state);
+            out.lastUnload = sessionStorage.getItem('mirise.lastUnload') || null;
+        } catch (e) { out.error = String(e); }
+        return out;
+    }
+
     function snapshot(full) {
         var info = {
             page: location.pathname.split('/').pop(),
@@ -179,7 +204,8 @@
             pointer: lastPointer,
             paint: paintMetrics(),
             logs: logs.slice(-8),
-            touches: touches.slice(-30)
+            touches: touches.slice(-30),
+            shim: shimInfo()
         };
         if (full) { info.project = collectProject(); }
         return info;
