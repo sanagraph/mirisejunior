@@ -1,1 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="220" height="77" viewBox="0 0 220 77"><text y="50" fill="red" font-size="48">Back</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="220" height="77" viewBox="0 0 220 77">
+  <!-- Inu-kun head mark + wordmark (provisional lobby logo) -->
+  <ellipse cx="17" cy="33" rx="7" ry="15" transform="rotate(15 17 33)" fill="#B0713A" stroke="#7A4A21" stroke-width="2.5" stroke-linejoin="round"/>
+  <ellipse cx="59" cy="33" rx="7" ry="15" transform="rotate(-15 59 33)" fill="#B0713A" stroke="#7A4A21" stroke-width="2.5" stroke-linejoin="round"/>
+  <circle cx="38" cy="38" r="24" fill="#F2B25C" stroke="#7A4A21" stroke-width="2.5"/>
+  <ellipse cx="28" cy="31" rx="2.7" ry="3.6" fill="#3A2A20"/>
+  <ellipse cx="48" cy="31" rx="2.7" ry="3.6" fill="#3A2A20"/>
+  <ellipse cx="38" cy="47" rx="12.5" ry="8" fill="#FBEED3" stroke="#C89B62" stroke-width="1.5"/>
+  <ellipse cx="38" cy="43" rx="4.5" ry="3" fill="#4A3226"/>
+  <path d="M38 46v2.5M38 48.5q-2.5 3-5.5 1.2M38 48.5q2.5 3 5.5 1.2" fill="none" stroke="#4A3226" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="M35 49.5h6v4a3 3 0 0 1-6 0z" fill="#F28BA8" stroke="#D96C85" stroke-width="1.2"/>
+  <text x="68" y="48" font-family="'Hiragino Maru Gothic ProN','Hiragino Sans',sans-serif" font-size="18" font-weight="700" fill="#2F6DB3">みらいずジュニア</text>
+</svg>
