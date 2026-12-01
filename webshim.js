@@ -262,16 +262,105 @@
     }
 
     // ---------------- media & files ----------------
+    // Media (drawn characters/backgrounds, thumbnails — the bulk of
+    // the data) lives in IndexedDB, whose quota is far larger than
+    // localStorage's ~5 MB. The in-memory object stays the working
+    // cache; every media handler waits for mediaReady, which hydrates
+    // it and performs the one-time migration of the old localStorage
+    // store (mirisejr.webmedia.v1). Without IndexedDB the shim falls
+    // back to that localStorage store, exactly as before. Files
+    // (project data, recorded sounds) stay in localStorage.
     var MEDIA_KEY = 'mirisejr.webmedia.v1';
     var FILES_KEY = 'mirisejr.webfiles.v1';
-    var media = loadJSON(MEDIA_KEY, {});
+    var media = {};
     var mediaSessions = {};
+    var mediaDB = null;
     var files = loadJSON(FILES_KEY, {});
+
+    function idbPut (name, value) {
+        return new Promise(function (resolve) {
+            if (!mediaDB) { resolve(); return; }
+            try {
+                var tx = mediaDB.transaction('media', 'readwrite');
+                tx.objectStore('media').put(value, name);
+                tx.oncomplete = function () { resolve(); };
+                tx.onerror = function () { storageErrorNotice(); resolve(); };
+            } catch (e) { storageErrorNotice(); resolve(); }
+        });
+    }
+
+    function persistMediaSet (name, value) {
+        if (mediaDB) { idbPut(name, value); } else { saveJSON(MEDIA_KEY, media); }
+    }
+
+    function persistMediaDelete (name) {
+        if (mediaDB) {
+            try {
+                var tx = mediaDB.transaction('media', 'readwrite');
+                tx.objectStore('media').delete(name);
+                tx.onerror = function () { storageErrorNotice(); };
+            } catch (e) { storageErrorNotice(); }
+        } else {
+            saveJSON(MEDIA_KEY, media);
+        }
+    }
+
+    var mediaReady = (function () {
+        function openDB () {
+            return new Promise(function (resolve) {
+                if (!window.indexedDB) { resolve(null); return; }
+                var req;
+                try { req = indexedDB.open('mirisejr-media', 1); } catch (e) { resolve(null); return; }
+                req.onupgradeneeded = function () {
+                    req.result.createObjectStore('media');
+                };
+                req.onsuccess = function () { resolve(req.result); };
+                req.onerror = function () { resolve(null); };
+            });
+        }
+        return openDB().then(function (db) {
+            mediaDB = db;
+            if (!db) {
+                media = loadJSON(MEDIA_KEY, {});
+                return null;
+            }
+            return new Promise(function (resolve) {
+                var out = {};
+                try {
+                    var store = db.transaction('media', 'readonly').objectStore('media');
+                    var cursorReq = store.openCursor();
+                    cursorReq.onsuccess = function () {
+                        var cursor = cursorReq.result;
+                        if (cursor) {
+                            out[cursor.key] = cursor.value;
+                            cursor.continue();
+                        } else {
+                            resolve(out);
+                        }
+                    };
+                    cursorReq.onerror = function () { resolve(out); };
+                } catch (e) { resolve(out); }
+            }).then(function (fromDB) {
+                media = fromDB;
+                var legacy = loadJSON(MEDIA_KEY, null);
+                if (!legacy) { return null; }
+                // One-time migration: the localStorage copy was the
+                // live store until now, so it wins on conflicts.
+                var puts = Object.keys(legacy).map(function (k) {
+                    media[k] = legacy[k];
+                    return idbPut(k, legacy[k]);
+                });
+                return Promise.all(puts).then(function () {
+                    try { localStorage.removeItem(MEDIA_KEY); } catch (e) {}
+                });
+            });
+        }).catch(function () {});
+    })();
 
     function setMedia (base64, ext) {
         var name = md5(base64) + '.' + ext;
         media[name] = base64;
-        saveJSON(MEDIA_KEY, media);
+        persistMediaSet(name, base64);
         return name;
     }
 
@@ -426,16 +515,22 @@
         case 'io_getmd5':
             return md5(params[0]);
         case 'io_setmedia':
-            return setMedia(params[0], params[1]);
+            return mediaReady.then(function () {
+                return setMedia(params[0], params[1]);
+            });
         case 'io_setmedianame':
-            media[params[1] + '.' + params[2]] = params[0];
-            saveJSON(MEDIA_KEY, media);
-            return params[1] + '.' + params[2];
-        case 'io_getmedialen': {
-            var data = media[params[0]] || '';
-            mediaSessions[params[1]] = data;
-            return String(data.length);
-        }
+            return mediaReady.then(function () {
+                var key = params[1] + '.' + params[2];
+                media[key] = params[0];
+                persistMediaSet(key, params[0]);
+                return key;
+            });
+        case 'io_getmedialen':
+            return mediaReady.then(function () {
+                var data = media[params[0]] || '';
+                mediaSessions[params[1]] = data;
+                return String(data.length);
+            });
         case 'io_getmediadata': {
             var all = mediaSessions[params[0]] || '';
             return all.substr(params[1], params[2]);
@@ -450,11 +545,13 @@
         case 'io_getfile':
             return files[params[0]] || '';
         case 'io_remove':
-            delete media[params[0]];
-            delete files[params[0]];
-            saveJSON(MEDIA_KEY, media);
-            saveJSON(FILES_KEY, files);
-            return 'ok';
+            return mediaReady.then(function () {
+                delete media[params[0]];
+                persistMediaDelete(params[0]);
+                delete files[params[0]];
+                saveJSON(FILES_KEY, files);
+                return 'ok';
+            });
         case 'io_cleanassets':
             return 'ok';
         case 'io_registersound':
