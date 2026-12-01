@@ -283,26 +283,134 @@
         if (url.indexOf('HTML5/') === 0) {
             url = url.substring('HTML5/'.length);
         }
+        if (files[name] && files[name].indexOf('data:') === 0) {
+            url = files[name]; // a recorded sound, stored as a data URL
+        }
         soundURLs[name] = url;
         return name + ',1';
     }
     function playSound (name) {
         var url = soundURLs[name] || name;
+        // The engine waits for soundDone before it moves past a sound
+        // block, so every failure path must report it too — otherwise
+        // a rejected play() (autoplay policy, bad data) hangs the
+        // strip forever.
+        var done = function () {
+            if (window.ScratchAudio) {
+                window.ScratchAudio.soundDone(name);
+            }
+        };
         try {
             var el = soundEls[name] || new Audio(url);
             soundEls[name] = el;
             el.currentTime = 0;
-            el.onended = function () {
-                if (window.ScratchAudio) {
-                    window.ScratchAudio.soundDone(name);
-                }
-            };
+            el.onended = done;
+            el.onerror = done;
             var p = el.play();
             if (p && p.catch) {
-                p.catch(function () {});
+                p.catch(done);
             }
-        } catch (e) {}
+        } catch (e) {
+            done();
+        }
         return 'ok';
+    }
+
+    // ---------------- sound recording ----------------
+    // The recordsound_* tablet protocol, implemented with getUserMedia
+    // + MediaRecorder. recordstart hands out a file name; at recordstop
+    // the audio is stored in the files store as a data URL under that
+    // name, so a saved project keeps its sounds across sessions and
+    // registerSound can resolve them again when the project reopens.
+    // recordclose('NO') discards the stored audio. A '-1' result is
+    // the protocol's error signal (the app closes the dialog cleanly).
+    var rec = null;
+    function recCleanup () {
+        if (!rec) { return; }
+        if (rec.stream) {
+            rec.stream.getTracks().forEach(function (t) { t.stop(); });
+        }
+        if (rec.playEl) { try { rec.playEl.pause(); } catch (e) {} }
+        if (rec.ctx) { try { rec.ctx.close(); } catch (e) {} }
+        rec = null;
+    }
+    function recStart () {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia ||
+            typeof MediaRecorder === 'undefined') {
+            return Promise.resolve('-1');
+        }
+        recCleanup();
+        var mime = '';
+        ['audio/webm', 'audio/mp4', 'audio/ogg'].forEach(function (m) {
+            if (!mime && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) { mime = m; }
+        });
+        var ext = mime === 'audio/mp4' ? 'm4a' : (mime === 'audio/ogg' ? 'ogg' : 'webm');
+        var name = String(Date.now()) + '.' + ext;
+        return navigator.mediaDevices.getUserMedia({audio: true}).then(function (stream) {
+            var session = {
+                name: name, stream: stream, chunks: [], duration: 0,
+                playEl: null, dataUrl: null, startedAt: Date.now()
+            };
+            try {
+                var AC = window.AudioContext || window.webkitAudioContext;
+                if (AC) {
+                    session.ctx = new AC();
+                    session.analyser = session.ctx.createAnalyser();
+                    session.ctx.createMediaStreamSource(stream).connect(session.analyser);
+                }
+            } catch (e) { /* the volume meter just stays at 0 */ }
+            session.recorder = new MediaRecorder(stream, mime ? {mimeType: mime} : undefined);
+            session.recorder.ondataavailable = function (ev) {
+                if (ev.data && ev.data.size) { session.chunks.push(ev.data); }
+            };
+            rec = session;
+            session.recorder.start(250);
+            return name;
+        }).catch(function () {
+            return '-1';
+        });
+    }
+    function recStop () {
+        if (!rec || !rec.recorder) { return Promise.resolve('ok'); }
+        var session = rec;
+        session.duration = Math.max(0.1, (Date.now() - session.startedAt) / 1000);
+        return new Promise(function (resolve) {
+            session.recorder.onstop = function () {
+                var blob = new Blob(session.chunks, {type: session.recorder.mimeType || 'audio/webm'});
+                var reader = new FileReader();
+                reader.onload = function () {
+                    session.dataUrl = String(reader.result);
+                    files[session.name] = session.dataUrl;
+                    saveJSON(FILES_KEY, files);
+                    resolve('ok');
+                };
+                reader.onerror = function () { resolve('ok'); };
+                reader.readAsDataURL(blob);
+            };
+            try { session.recorder.stop(); } catch (e) { resolve('ok'); }
+            if (session.stream) {
+                session.stream.getTracks().forEach(function (t) { t.stop(); });
+            }
+        });
+    }
+    function recVolume () {
+        if (!rec || !rec.analyser) { return 0; }
+        var buf = new Uint8Array(rec.analyser.fftSize);
+        rec.analyser.getByteTimeDomainData(buf);
+        var sum = 0;
+        for (var i = 0; i < buf.length; i++) {
+            var v = (buf[i] - 128) / 128;
+            sum += v * v;
+        }
+        return Math.min(1, Math.sqrt(sum / buf.length) * 3);
+    }
+    function recPlay () {
+        if (!rec || !rec.dataUrl) { return Promise.resolve(-1); }
+        if (!rec.playEl) { rec.playEl = new Audio(rec.dataUrl); }
+        rec.playEl.currentTime = 0;
+        var p = rec.playEl.play();
+        if (p && p.catch) { p.catch(function () {}); }
+        return Promise.resolve(rec.duration || 0.1);
     }
 
     // ---------------- method dispatch ----------------
@@ -313,7 +421,8 @@
         case 'database_query':
             return dbQuery(params[0]);
         case 'io_getsettings':
-            return 'web,1,0,0';
+            // path, path-flag, microphone available, camera available
+            return 'web,1,YES,NO';
         case 'io_getmd5':
             return md5(params[0]);
         case 'io_setmedia':
@@ -357,6 +466,26 @@
                 soundEls[params[0]].pause();
             }
             return 'ok';
+        case 'recordsound_recordstart':
+            return recStart();
+        case 'recordsound_recordstop':
+            return recStop();
+        case 'recordsound_volume':
+            return recVolume();
+        case 'recordsound_startplay':
+            return recPlay();
+        case 'recordsound_stopplay':
+            if (rec && rec.playEl) {
+                try { rec.playEl.pause(); rec.playEl.currentTime = 0; } catch (e) {}
+            }
+            return 'ok';
+        case 'recordsound_recordclose':
+            if (params[0] === 'NO' && rec && rec.name && files[rec.name]) {
+                delete files[rec.name];
+                saveJSON(FILES_KEY, files);
+            }
+            recCleanup();
+            return 'ok';
         case 'scratchjr_cameracheck':
             return 0;
         case 'deviceName':
@@ -364,7 +493,7 @@
         case 'createZipForProject':
             return params[2];
         default:
-            // recordsound_*, scratchjr_*feed/camera, analytics*, hideSplash,
+            // scratchjr_*feed/camera, analytics*, hideSplash,
             // askForPermission, sendSjrUsingShareDialog, setAnalytics*:
             // safe no-ops for the Web edition.
             return 'ok';
@@ -380,8 +509,18 @@
                 console.log('webshim error', msg.method, e);
                 result = '';
             }
-            if (window.iOS && window.iOS.resolve) {
-                window.iOS.resolve(msg.id, result);
+            // Most commands answer synchronously; a few (recording)
+            // return a Promise and resolve when the work finishes,
+            // exactly like the native side does.
+            var resolve = function (value) {
+                if (window.iOS && window.iOS.resolve) {
+                    window.iOS.resolve(msg.id, value);
+                }
+            };
+            if (result && typeof result.then === 'function') {
+                result.then(resolve, function () { resolve(''); });
+            } else {
+                resolve(result);
             }
         }
     };
