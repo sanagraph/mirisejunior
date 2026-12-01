@@ -678,15 +678,21 @@
     // was 1.17 ms a call, which is why four bumping characters dropped
     // an Android tablet to 12 fps.
     //
-    // Only the large canvases are asked for CPU backing. The small ones
-    // (blocks, thumbnails) are drawn and shown rather than read, so they
-    // are left on the GPU where they belong.
+    // The flag has to be asked for on the very first getContext('2d'),
+    // because a canvas hands back the same context afterwards whatever
+    // attributes are passed. At that moment the working canvas is still
+    // at its default 300x150 - touchingAny resizes it later - so the
+    // size cannot be used to pick it out. Every 2d context that asks for
+    // no attributes gets CPU backing instead. That is the right default
+    // here: this app reads canvases far more than it animates them, and
+    // it never draws to one every frame (characters and the stage are
+    // DOM, blocks are drawn once per layout).
     (function () {
         var proto = window.HTMLCanvasElement && window.HTMLCanvasElement.prototype;
         if (!proto || !proto.getContext || proto.__miriseReadBackPatched) { return; }
         var origGetContext = proto.getContext;
         proto.getContext = function (type, attrs) {
-            if (type === '2d' && !attrs && this.width * this.height >= 150000) {
+            if (type === '2d' && !attrs) {
                 return origGetContext.call(this, type, {willReadFrequently: true});
             }
             return origGetContext.apply(this, arguments);
