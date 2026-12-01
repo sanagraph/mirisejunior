@@ -665,6 +665,33 @@
         } catch (e) { /* ignore */ }
     }
 
+    // ---------------- UI sound feedback ----------------
+    // Upstream bug: ScratchAudio.soundDone() clears the playing flag only
+    // for project sounds, never for the UI sounds (tap, snap, grab ...).
+    // So after the very first tap the flag stays true for good, and every
+    // later tap runs stop() -> play() on the same <audio>; the pause
+    // interrupts the play() promise, playSound() swallows the rejection,
+    // and the tap is silent - at random. Measured on the published build
+    // 2026-12-01. Clearing the flag here keeps src/ untouched.
+    function patchSoundDone () {
+        var SA = window.ScratchAudio;
+        if (!SA || SA.__miriseSoundDonePatched) { return !!SA; }
+        var orig = SA.soundDone;
+        SA.soundDone = function (name) {
+            try { orig.call(SA, name); } catch (e) { /* ignore */ }
+            try {
+                var ui = SA.uiSounds;
+                if (ui && ui[name]) { ui[name].playing = false; }
+            } catch (e) { /* ignore */ }
+        };
+        SA.__miriseSoundDonePatched = true;
+        return true;
+    }
+    if (!patchSoundDone()) {
+        document.addEventListener('DOMContentLoaded', patchSoundDone);
+        window.addEventListener('load', patchSoundDone);
+    }
+
     // Exposed for unit tests and debugging.
     window.MiriseWebShim = {md5: md5, dbStmt: dbStmt, dbQuery: dbQuery, version: 1};
 })();
