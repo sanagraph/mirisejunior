@@ -190,7 +190,11 @@ export default class SVGTools {
 
     static getPolyAttr () {
         return {
-            'fill': 'none',
+            // Mirise Junior: 'transparent' instead of 'none' so the interior
+            // counts as painted for hit-testing (pointer-events:visiblePainted)
+            // and the paint bucket can fill the shape by tapping inside it.
+            // It renders identically (fully transparent).
+            'fill': 'transparent',
             'stroke': Paint.fillcolor,
             'stroke-width': Paint.strokewidth,
             'stroke-linecap': 'round',
@@ -201,7 +205,9 @@ export default class SVGTools {
 
     static getPenAttr () {
         return {
-            'fill': 'none',
+            // Mirise Junior: see getPolyAttr - transparent fill makes the
+            // inside of a hand-drawn closed path tappable by the paint bucket.
+            'fill': 'transparent',
             'stroke': Paint.fillcolor,
             'stroke-width': Paint.strokewidth,
             'opacity': 1,

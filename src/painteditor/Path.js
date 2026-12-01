@@ -260,7 +260,9 @@ export default class Path {
         var shape = SVGTools.addPath(p, first.x, first.y);
         var d = Path.getRectangularD(pointslist);
         shape.setAttributeNS(null, 'd', d);
-        shape.setAttribute('fill', 'none');
+        // Mirise Junior: transparent fill (see SVGTools.getPolyAttr) so the
+        // bucket can fill the rectangle by tapping inside it.
+        shape.setAttribute('fill', 'transparent');
         return shape;
     }
 
