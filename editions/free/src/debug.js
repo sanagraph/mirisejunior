@@ -15,6 +15,12 @@
  * snapshot that also includes every character (sprite) on the current
  * page with its position/angle/scale and its scripts in readable form.
  * window.MiriseDebug.log(msg) adds entries.
+ *
+ * While debug mode is on, pointer and touch event arrivals are also
+ * recorded (down/up/cancel, with pointer ids and touch counts; moves
+ * are not recorded) into the log and into the snapshot's "touches"
+ * list, to diagnose multi-touch gestures on real devices — e.g.
+ * whether a second finger's press/release actually arrives.
  */
 (function () {
     'use strict';
@@ -31,7 +37,14 @@
     var fps = 0;
     var lastPointer = null;
     var logs = [];
+    var touches = [];
     var clicks = [];
+
+    function recordTouch(text) {
+        touches.push(text);
+        if (touches.length > 60) { touches.shift(); }
+        logLine('TOUCH', text);
+    }
 
     function logLine(kind, text) {
         logs.push(kind + ' ' + text);
@@ -165,7 +178,8 @@
             fps: Math.round(fps),
             pointer: lastPointer,
             paint: paintMetrics(),
-            logs: logs.slice(-8)
+            logs: logs.slice(-8),
+            touches: touches.slice(-30)
         };
         if (full) { info.project = collectProject(); }
         return info;
@@ -267,6 +281,10 @@
             y: Math.round(e.clientY),
             target: (e.target && (e.target.id || e.target.className)) || '?'
         };
+        if (enabled && !(panel && e.target && panel.contains(e.target))) {
+            recordTouch('pev down #' + e.pointerId + ' ' + e.pointerType +
+                ' @' + Math.round(e.clientX) + ',' + Math.round(e.clientY));
+        }
         if (panel && e.target && panel.contains(e.target)) { return; }
         var inCorner = e.clientX >= window.innerWidth - CORNER &&
             e.clientY >= window.innerHeight - CORNER;
@@ -283,6 +301,27 @@
         }
         if (enabled) { refresh(); }
     }, true);
+
+    ['pointerup', 'pointercancel'].forEach(function (type) {
+        document.addEventListener(type, function (e) {
+            if (!enabled || (panel && e.target && panel.contains(e.target))) { return; }
+            recordTouch('pev ' + (type === 'pointerup' ? 'up' : 'cancel') +
+                ' #' + e.pointerId + ' ' + e.pointerType +
+                ' @' + Math.round(e.clientX) + ',' + Math.round(e.clientY));
+        }, true);
+    });
+
+    ['touchstart', 'touchend', 'touchcancel'].forEach(function (type) {
+        document.addEventListener(type, function (e) {
+            if (!enabled || (panel && e.target && panel.contains(e.target))) { return; }
+            var ids = [];
+            for (var i = 0; i < e.changedTouches.length; i++) {
+                ids.push(e.changedTouches[i].identifier);
+            }
+            recordTouch('tev ' + type.slice(5) + ' n=' + e.touches.length +
+                ' changed=' + ids.join(','));
+        }, {capture: true, passive: true});
+    });
 
     window.MiriseDebug = {
         log: function (msg) { logLine('LOG', String(msg)); },
