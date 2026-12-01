@@ -665,6 +665,31 @@
         } catch (e) { /* ignore */ }
     }
 
+    // ---------------- back gesture ----------------
+    // A swipe runs the browser's history back on both platforms: from
+    // the screen edge in a home screen app on iPadOS, and system-wide
+    // under Android 10's gesture navigation. The app is three real
+    // pages (index -> home -> editor), so there is always somewhere to
+    // go back to, and a child brushing an edge lands on another screen
+    // or leaves the app altogether.
+    //
+    // The gesture itself cannot be blocked, but the navigation it asks
+    // for can be refused: keep one sentinel entry on the stack and put
+    // it back whenever it is popped. Safe here because the app never
+    // uses the history API - every screen change is a location.href
+    // assignment, the "Back" link included - so nothing depends on the
+    // browser's back. Verified in the browser: three history.back()
+    // calls in a row left the page where it was.
+    (function () {
+        if (window.__miriseBackGuard) { return; }
+        window.__miriseBackGuard = true;
+        function keepPut () {
+            try { history.pushState({mirise: 1}, '', location.href); } catch (e) { /* ignore */ }
+        }
+        keepPut();
+        window.addEventListener('popstate', keepPut);
+    })();
+
     // ---------------- canvas read-back ----------------
     // Every "when bumped" check composites two 480x360 canvases and then
     // reads the pixels back (Sprite.verifyHit: source-in drawImage, then
