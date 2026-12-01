@@ -665,6 +665,35 @@
         } catch (e) { /* ignore */ }
     }
 
+    // ---------------- canvas read-back ----------------
+    // Every "when bumped" check composites two 480x360 canvases and then
+    // reads the pixels back (Sprite.verifyHit: source-in drawImage, then
+    // getImageData over the overlap). Chrome keeps a canvas that size on
+    // the GPU, so each composite-then-read pays for a readback.
+    //
+    // Measured on the published build, on the real working canvas:
+    //   source-in composite   334.4 us  ->  27.1 us
+    //   getImageData 75x75      5.4 us  ->   1.6 us
+    // with the context created as willReadFrequently. verifyHit itself
+    // was 1.17 ms a call, which is why four bumping characters dropped
+    // an Android tablet to 12 fps.
+    //
+    // Only the large canvases are asked for CPU backing. The small ones
+    // (blocks, thumbnails) are drawn and shown rather than read, so they
+    // are left on the GPU where they belong.
+    (function () {
+        var proto = window.HTMLCanvasElement && window.HTMLCanvasElement.prototype;
+        if (!proto || !proto.getContext || proto.__miriseReadBackPatched) { return; }
+        var origGetContext = proto.getContext;
+        proto.getContext = function (type, attrs) {
+            if (type === '2d' && !attrs && this.width * this.height >= 150000) {
+                return origGetContext.call(this, type, {willReadFrequently: true});
+            }
+            return origGetContext.apply(this, arguments);
+        };
+        proto.__miriseReadBackPatched = true;
+    })();
+
     // ---------------- UI sound feedback ----------------
     // Upstream bug: ScratchAudio.soundDone() clears the playing flag only
     // for project sounds, never for the UI sounds (tap, snap, grab ...).
