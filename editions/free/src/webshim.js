@@ -94,7 +94,22 @@
             localStorage.setItem(key, JSON.stringify(obj));
         } catch (e) {
             console.log('webshim: storage full or unavailable', e);
+            storageErrorNotice();
         }
+    }
+
+    // A failed save must not be silent: the work would just be gone.
+    // Show a short notice so a teacher can act (free space / export).
+    function storageErrorNotice () {
+        if (!document.body || document.getElementById('mirise-storage-error')) { return; }
+        var div = document.createElement('div');
+        div.id = 'mirise-storage-error';
+        div.textContent = 'ほぞんできませんでした（ようりょうが いっぱいかもしれません）';
+        div.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);' +
+            'z-index:99998;background:#b03030;color:#fff;font-family:sans-serif;font-size:16px;' +
+            'padding:10px 18px;border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,0.4)';
+        document.body.appendChild(div);
+        setTimeout(function () { div.remove(); }, 6000);
     }
 
     // ---------------- database ----------------
@@ -370,6 +385,42 @@
             }
         }
     };
+
+    // ---------------- portrait notice ----------------
+    // The editor layout is landscape-only (upstream design) and breaks
+    // up in portrait. Instead of the broken layout, cover the screen
+    // with a "rotate, please" notice while the device is portrait.
+    var portraitMq = window.matchMedia ? window.matchMedia('(orientation: portrait)') : null;
+    function portraitCheck () {
+        var portrait = portraitMq ? portraitMq.matches : (window.innerHeight > window.innerWidth);
+        var el = document.getElementById('mirise-portrait-note');
+        if (portrait && !el && document.body) {
+            el = document.createElement('div');
+            el.id = 'mirise-portrait-note';
+            el.style.cssText = 'position:fixed;inset:0;z-index:99998;background:#2b2b3a;color:#fff;' +
+                'display:flex;flex-direction:column;align-items:center;justify-content:center;' +
+                'font-family:sans-serif;text-align:center;padding:24px';
+            el.innerHTML = '<div style="font-size:64px;line-height:1">&#10227;</div>' +
+                '<div style="font-size:28px;margin-top:16px">よこむきに してね</div>';
+            document.body.appendChild(el);
+        } else if (!portrait && el) {
+            el.remove();
+        }
+    }
+    if (portraitMq && portraitMq.addEventListener) { portraitMq.addEventListener('change', portraitCheck); }
+    window.addEventListener('resize', portraitCheck);
+    if (document.body) { portraitCheck(); } else { document.addEventListener('DOMContentLoaded', portraitCheck); }
+
+    // ---------------- offline (service worker) ----------------
+    // Network-first; the cache is only an offline fallback. sw.js sits
+    // next to this file, so its scope is this app's folder only —
+    // never the origin root (other apps share this origin).
+    if ('serviceWorker' in navigator) {
+        try {
+            var swBase = document.currentScript ? document.currentScript.src : window.location.href;
+            navigator.serviceWorker.register(new URL('sw.js', swBase).toString()).catch(function () {});
+        } catch (e) { /* ignore */ }
+    }
 
     // Exposed for unit tests and debugging.
     window.MiriseWebShim = {md5: md5, dbStmt: dbStmt, dbQuery: dbQuery, version: 1};
