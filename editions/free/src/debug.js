@@ -181,6 +181,7 @@
                 out.build = s.build;
                 out.backGuard = s.backGuard;
                 out.pushes = s.pushes;
+                out.gesturePushes = s.gesturePushes;
                 out.pops = s.pops;
                 out.lastPop = s.lastPop;
                 out.standalone = s.standalone;

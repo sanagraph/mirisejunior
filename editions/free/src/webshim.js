@@ -698,7 +698,7 @@
         window.__miriseBackGuard = true;
         var DEPTH = 10;
         var info = window.MiriseShim = {
-            build: 10,
+            build: 11,
             backGuard: true,
             pushes: 0,
             pops: 0,
@@ -715,6 +715,29 @@
             try { history.pushState({mirise: 1}, '', location.href); info.pushes++; } catch (e) { /* ignore */ }
         }
         for (var i = 0; i < DEPTH; i++) { keepPut(); }
+
+        // The entries above are pushed at load, with no user gesture
+        // behind them, and Chrome skips exactly those when a back
+        // gesture runs - the history manipulation intervention, aimed
+        // at traps like this one. An Android tablet proved it: ten
+        // sentinels on the page, one popstate, and the page was gone.
+        //
+        // An entry pushed while the user is touching the screen is
+        // backed by a gesture and is not skipped. The children here
+        // touch the screen constantly, so top the buffer up from their
+        // taps: at most one per 400ms, and only while fewer than FLOOR
+        // gesture-backed entries are believed to be ahead.
+        var FLOOR = 5;
+        var lastTopUp = 0;
+        info.gesturePushes = 0;
+        window.addEventListener('pointerdown', function () {
+            var now = Date.now();
+            if (now - lastTopUp < 400) { return; }
+            if (info.gesturePushes - info.pops >= FLOOR) { return; }
+            lastTopUp = now;
+            keepPut();
+            info.gesturePushes++;
+        }, true);
         window.addEventListener('popstate', function (e) {
             info.pops++;
             info.lastPop = Math.round(performance.now()) + 'ms state=' +
