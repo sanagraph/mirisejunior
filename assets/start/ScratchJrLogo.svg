@@ -1,1 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="442" height="126" viewBox="0 0 442 126"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="442" height="126" viewBox="0 0 442 126">
+  <!-- Inu-kun head mark + wordmark (provisional logo) -->
+  <ellipse cx="27" cy="55" rx="12" ry="26" transform="rotate(15 27 55)" fill="#B0713A" stroke="#7A4A21" stroke-width="3" stroke-linejoin="round"/>
+  <ellipse cx="99" cy="55" rx="12" ry="26" transform="rotate(-15 99 55)" fill="#B0713A" stroke="#7A4A21" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="63" cy="63" r="40" fill="#F2B25C" stroke="#7A4A21" stroke-width="3"/>
+  <ellipse cx="47" cy="41" rx="4.5" ry="2.8" fill="#FBEED3"/>
+  <ellipse cx="79" cy="41" rx="4.5" ry="2.8" fill="#FBEED3"/>
+  <ellipse cx="47" cy="52" rx="4.5" ry="6" fill="#3A2A20"/>
+  <ellipse cx="79" cy="52" rx="4.5" ry="6" fill="#3A2A20"/>
+  <circle cx="48.5" cy="50" r="1.5" fill="#FFF"/>
+  <circle cx="80.5" cy="50" r="1.5" fill="#FFF"/>
+  <ellipse cx="63" cy="78" rx="21" ry="13" fill="#FBEED3" stroke="#C89B62" stroke-width="2"/>
+  <ellipse cx="63" cy="71" rx="7.5" ry="5" fill="#4A3226"/>
+  <path d="M63 76v4M63 80q-4 5-9 2M63 80q4 5 9 2" fill="none" stroke="#4A3226" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M58 82h10v7a5 5 0 0 1-10 0z" fill="#F28BA8" stroke="#D96C85" stroke-width="1.8"/>
+  <text x="118" y="79" font-family="'Hiragino Maru Gothic ProN','Hiragino Sans',sans-serif" font-size="39" font-weight="700" fill="#2F6DB3" letter-spacing="1">みらいずジュニア</text>
+</svg>

@@ -1,1 +1,28 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="415" height="415" viewBox="0 0 415 415"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="415" height="415" viewBox="0 0 415 415">
+  <!-- Inu-kun sitting variant, large, red bandana (provisional) -->
+  <g transform="translate(0 7) scale(2.33)">
+    <ellipse cx="145" cy="134" rx="23" ry="10" transform="rotate(-30 145 134)" fill="#B0713A" stroke="#7A4A21" stroke-width="3" stroke-linejoin="round"/>
+    <ellipse cx="52" cy="52" rx="13" ry="26" transform="rotate(16 52 52)" fill="#B0713A" stroke="#7A4A21" stroke-width="3" stroke-linejoin="round"/>
+    <ellipse cx="126" cy="52" rx="13" ry="26" transform="rotate(-16 126 52)" fill="#B0713A" stroke="#7A4A21" stroke-width="3" stroke-linejoin="round"/>
+    <ellipse cx="89" cy="124" rx="47" ry="38" fill="#F2B25C" stroke="#7A4A21" stroke-width="3" stroke-linejoin="round"/>
+    <ellipse cx="89" cy="132" rx="26" ry="24" fill="#FBEED3"/>
+    <ellipse cx="64" cy="154" rx="14" ry="8" fill="#F2B25C" stroke="#7A4A21" stroke-width="3"/>
+    <ellipse cx="114" cy="154" rx="14" ry="8" fill="#F2B25C" stroke="#7A4A21" stroke-width="3"/>
+    <path d="M58 150v6M70 150v6M108 150v6M120 150v6" stroke="#7A4A21" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="89" cy="56" r="39" fill="#F2B25C" stroke="#7A4A21" stroke-width="3"/>
+    <ellipse cx="72" cy="37" rx="5" ry="3" fill="#FBEED3"/>
+    <ellipse cx="106" cy="37" rx="5" ry="3" fill="#FBEED3"/>
+    <ellipse cx="72" cy="48" rx="4.8" ry="6.2" fill="#3A2A20"/>
+    <ellipse cx="106" cy="48" rx="4.8" ry="6.2" fill="#3A2A20"/>
+    <circle cx="73.5" cy="46" r="1.6" fill="#FFF"/>
+    <circle cx="107.5" cy="46" r="1.6" fill="#FFF"/>
+    <ellipse cx="60" cy="66" rx="5" ry="3" fill="#F28BA8" opacity=".5"/>
+    <ellipse cx="118" cy="66" rx="5" ry="3" fill="#F28BA8" opacity=".5"/>
+    <ellipse cx="89" cy="71" rx="21" ry="14" fill="#FBEED3" stroke="#C89B62" stroke-width="2"/>
+    <ellipse cx="89" cy="64" rx="8" ry="5.5" fill="#4A3226"/>
+    <path d="M89 69v5M89 74q-5 6-11 2.5M89 74q5 6 11 2.5" fill="none" stroke="#4A3226" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M83 76h12v9a6 6 0 0 1-12 0z" fill="#F28BA8" stroke="#D96C85" stroke-width="2"/>
+  </g>
+  <path d="M132 196L282 196L207 262Z" fill="#D95D5D" stroke="#7A4A21" stroke-width="5" stroke-linejoin="round"/>
+  <circle cx="207" cy="200" r="11" fill="#D95D5D" stroke="#7A4A21" stroke-width="5"/>
+</svg>

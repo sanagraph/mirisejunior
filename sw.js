@@ -9,7 +9,7 @@
  * the origin root. Other apps share this origin; on activation only
  * caches named mirisejr-offline-* are cleaned up, nobody else's.
  */
-var CACHE = 'mirisejr-offline-v1';
+var CACHE = 'mirisejr-offline-v2';
 var CORE = [
     'index.html',
     'home.html',
@@ -17,7 +17,10 @@ var CORE = [
     'app.bundle.js',
     'webshim.js',
     'debug.js',
-    'settings.json'
+    'settings.json',
+    'manifest.webmanifest',
+    'assets/pwa-icon-192.png',
+    'assets/pwa-icon-512.png'
 ];
 
 self.addEventListener('install', function (e) {
