@@ -13,7 +13,7 @@
  * assets/lobby/intro.mp4 (12 MB) is never cached - the fetch handler
  * lets .mp4 requests go straight to the network.
  */
-var CACHE = 'mirisejr-offline-v10';
+var CACHE = 'mirisejr-offline-v11';
 var CORE = [
     'LICENSE',
     'TRADEMARK',
@@ -386,7 +386,8 @@ self.addEventListener('install', function (e) {
     e.waitUntil(
         caches.open(CACHE).then(function (cache) {
             return cache.addAll(CORE.map(function (u) {
-                return new URL(u, self.registration.scope).toString();
+                return new Request(new URL(u, self.registration.scope).toString(),
+                                   {cache: 'reload'});
             }));
         }).then(function () { return self.skipWaiting(); })
     );
@@ -405,11 +406,28 @@ self.addEventListener('activate', function (e) {
     );
 });
 
+// GitHub Pages serves everything with cache-control: max-age=600, so
+// "network-first" was not reaching the network: for ten minutes after a
+// deploy the browser answered from its own HTTP cache and the device
+// kept running the previous build. That cost two rounds of "it still
+// happens" on real tablets. Ask for a real network trip for the app's
+// own code and data; media and fonts can stay cached.
+var FRESH = /\.(js|css|json|html|webmanifest)$/;
+function freshRequest (request) {
+    try {
+        var path = new URL(request.url).pathname;
+        if (FRESH.test(path) || path.charAt(path.length - 1) === '/') {
+            return new Request(request, {cache: 'reload'});
+        }
+    } catch (err) { /* a request we cannot rebuild: send it as it is */ }
+    return request;
+}
+
 self.addEventListener('fetch', function (e) {
     if (e.request.method !== 'GET') { return; }
     if (e.request.url.indexOf('.mp4') !== -1) { return; }
     e.respondWith(
-        fetch(e.request).then(function (res) {
+        fetch(freshRequest(e.request)).then(function (res) {
             if (res && res.ok) {
                 var copy = res.clone();
                 caches.open(CACHE).then(function (cache) {
