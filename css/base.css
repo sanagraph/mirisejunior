@@ -19,6 +19,23 @@ body {
     height: 100%;
 }
 
+/*
+ * The app owns every touch, exactly as it did inside the native
+ * WebView. Nothing here uses native scrolling - there is no
+ * overflow: scroll/auto anywhere in this app's CSS; the scripts pane
+ * and the lobby scroll themselves. Leaving the gestures to the
+ * browser only costs us: on iPadOS every pointerdown was answered
+ * with an immediate pointercancel, which killed drawing in the paint
+ * editor, block dragging and tap-to-run. Measured on the device
+ * 2026-12-01.
+ */
+html, body {
+    overflow: hidden;
+    overscroll-behavior: none;
+    touch-action: none;
+    -webkit-touch-callout: none;
+}
+
 /* Set default, padding, margin and font-size on block elements */
 h1 {
     font-size: 1.23em;
