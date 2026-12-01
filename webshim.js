@@ -688,15 +688,45 @@
     // and it heals itself because every pop pushes one back. A real
     // swipe takes a couple of hundred milliseconds, so ten is far more
     // than a child can outrun.
+    // window.MiriseShim carries the build number and the counters, and
+    // the debug panel puts it in every snapshot. Twice now a report of
+    // "still happening" turned out to be a stale webshim.js served from
+    // the 600 second HTTP cache, so a snapshot has to say which build
+    // produced it.
     (function () {
         if (window.__miriseBackGuard) { return; }
         window.__miriseBackGuard = true;
         var DEPTH = 10;
+        var info = window.MiriseShim = {
+            build: 10,
+            backGuard: true,
+            pushes: 0,
+            pops: 0,
+            lastPop: null,
+            standalone: false
+        };
+        try {
+            info.standalone = (window.matchMedia &&
+                (window.matchMedia('(display-mode: standalone)').matches ||
+                 window.matchMedia('(display-mode: fullscreen)').matches)) ||
+                window.navigator.standalone === true;
+        } catch (e) { /* ignore */ }
         function keepPut () {
-            try { history.pushState({mirise: 1}, '', location.href); } catch (e) { /* ignore */ }
+            try { history.pushState({mirise: 1}, '', location.href); info.pushes++; } catch (e) { /* ignore */ }
         }
         for (var i = 0; i < DEPTH; i++) { keepPut(); }
-        window.addEventListener('popstate', keepPut);
+        window.addEventListener('popstate', function (e) {
+            info.pops++;
+            info.lastPop = Math.round(performance.now()) + 'ms state=' +
+                (e.state && e.state.mirise ? 'sentinel' : String(e.state));
+            keepPut();
+        });
+        // A gesture that leaves the page unloads it. Record that too, so
+        // a snapshot taken on the page we landed on still shows it.
+        window.addEventListener('pagehide', function () {
+            try { sessionStorage.setItem('mirise.lastUnload',
+                location.pathname + ' pops=' + info.pops + ' len=' + history.length); } catch (e) { /* ignore */ }
+        });
     })();
 
     // ---------------- canvas read-back ----------------
