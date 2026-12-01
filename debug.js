@@ -10,8 +10,11 @@
  *
  * Panel shows: FPS, last pointer position (client + paint-editor SVG
  * coordinates), the paint editor zoom metrics used by
- * PaintAction.zoomPt, and a small log ring buffer (console.warn/error
- * are mirrored into it). window.MiriseDebug.log(msg) adds entries.
+ * PaintAction.zoomPt, the sprite count, and a small log ring buffer
+ * (console.warn/error are mirrored into it). "Copy info" copies a JSON
+ * snapshot that also includes every character (sprite) on the current
+ * page with its position/angle/scale and its scripts in readable form.
+ * window.MiriseDebug.log(msg) adds entries.
  */
 (function () {
     'use strict';
@@ -83,8 +86,78 @@
         };
     }
 
-    function snapshot() {
+    // Format one encoded strip (Project.encodeStrip output) as a readable
+    // chain like "onflag > forward(4) > repeat(2) > [ up(1) ]".
+    function fmtStrip(strip) {
+        if (!Array.isArray(strip)) { return String(strip); }
+        var parts = [];
+        for (var i = 0; i < strip.length; i++) {
+            var e = strip[i];
+            if (Array.isArray(e) && e.length && Array.isArray(e[0])) {
+                parts.push('[ ' + fmtStrip(e) + ' ]');
+            } else if (Array.isArray(e)) {
+                var arg = e[1];
+                parts.push((arg === null || arg === undefined || arg === 'null') ?
+                    String(e[0]) : String(e[0]) + '(' + arg + ')');
+            }
+        }
+        return parts.join(' > ');
+    }
+
+    // Character (sprite) + script information from the live editor state.
+    // Uses Sprite.getData(), the same serialization the save path uses.
+    function collectProject() {
+        var SJ = window.ScratchJr;
+        if (!SJ || !SJ.stage || !SJ.stage.currentPage) { return null; }
+        var page = SJ.stage.currentPage;
+        var ids = [];
+        try { ids = JSON.parse(page.sprites || '[]'); } catch (e) { /* ignore */ }
+        var sprites = [];
+        for (var i = 0; i < ids.length && sprites.length < 30; i++) {
+            var el = document.getElementById(ids[i]);
+            var spr = el && el.owner;
+            if (!spr || typeof spr.getData !== 'function') { continue; }
+            try {
+                var d = spr.getData();
+                var item = {
+                    name: d.name,
+                    id: d.id,
+                    type: d.type,
+                    md5: d.md5,
+                    shown: d.shown,
+                    flip: d.flip,
+                    pos: [Math.round(d.xcoor), Math.round(d.ycoor)],
+                    angle: d.angle,
+                    scale: (typeof d.scale === 'number') ? Math.round(d.scale * 100) / 100 : d.scale,
+                    speed: d.speed,
+                    scripts: (d.scripts || []).map(function (s) {
+                        var str = fmtStrip(s);
+                        return str.length > 300 ? str.slice(0, 300) + '...' : str;
+                    })
+                };
+                if (d.type === 'text') { item.text = d.str; }
+                sprites.push(item);
+            } catch (err) {
+                sprites.push({ id: ids[i], error: String((err && err.message) || err) });
+            }
+        }
         return {
+            currentSprite: page.currentSpriteName || null,
+            sprites: sprites
+        };
+    }
+
+    function projectLite() {
+        var SJ = window.ScratchJr;
+        if (!SJ || !SJ.stage || !SJ.stage.currentPage) { return null; }
+        var page = SJ.stage.currentPage;
+        var count = 0;
+        try { count = JSON.parse(page.sprites || '[]').length; } catch (e) { /* ignore */ }
+        return { count: count, current: page.currentSpriteName || null };
+    }
+
+    function snapshot(full) {
+        var info = {
             page: location.pathname.split('/').pop(),
             ua: navigator.userAgent,
             dpr: window.devicePixelRatio,
@@ -94,6 +167,8 @@
             paint: paintMetrics(),
             logs: logs.slice(-8)
         };
+        if (full) { info.project = collectProject(); }
+        return info;
     }
 
     function refresh() {
@@ -109,6 +184,14 @@
             els.paint.style.display = 'block';
         } else {
             els.paint.style.display = 'none';
+        }
+        var lite = projectLite();
+        if (lite) {
+            els.proj.textContent = 'sprites: ' + lite.count +
+                (lite.current ? ' (editing: ' + lite.current + ')' : '');
+            els.proj.style.display = 'block';
+        } else {
+            els.proj.style.display = 'none';
         }
     }
 
@@ -143,7 +226,7 @@
         var copyBtn = document.createElement('button');
         copyBtn.textContent = 'Copy info';
         copyBtn.onclick = function () {
-            var text = JSON.stringify(snapshot(), null, 1);
+            var text = JSON.stringify(snapshot(true), null, 1);
             if (navigator.clipboard && navigator.clipboard.writeText) {
                 navigator.clipboard.writeText(text);
             }
@@ -154,7 +237,7 @@
         closeBtn.textContent = 'Close';
         closeBtn.onclick = function () { setEnabled(false); };
         panel.appendChild(closeBtn);
-        ['fps', 'pointer', 'paint', 'log'].forEach(function (key) {
+        ['fps', 'pointer', 'paint', 'proj', 'log'].forEach(function (key) {
             var div = document.createElement('div');
             panel.appendChild(div);
             els[key] = div;
@@ -206,7 +289,7 @@
         on: function () { setEnabled(true); },
         off: function () { setEnabled(false); },
         toggle: function () { setEnabled(!enabled); },
-        snapshot: snapshot
+        snapshot: function () { return snapshot(true); }
     };
 
     if (enabled) {
