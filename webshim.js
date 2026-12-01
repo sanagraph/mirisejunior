@@ -112,6 +112,13 @@
         setTimeout(function () { div.remove(); }, 6000);
     }
 
+    // Ask the browser to keep this app's storage (projects, media)
+    // instead of evicting it under storage pressure. Granted readily
+    // once the app is installed; harmless when refused.
+    if (navigator.storage && navigator.storage.persist) {
+        try { navigator.storage.persist(); } catch (e) {}
+    }
+
     // ---------------- database ----------------
     // Mirrors ios/ScratchJr/src/Database.m: three tables, all values are
     // text, stmt returns last_insert_rowid, query returns row objects
