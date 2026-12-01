@@ -680,13 +680,22 @@
     // assignment, the "Back" link included - so nothing depends on the
     // browser's back. Verified in the browser: three history.back()
     // calls in a row left the page where it was.
+    // One sentinel is not enough. Each back() is queued and popstate
+    // runs asynchronously, so a burst walks past a single sentinel
+    // before the handler can replace it - measured: five back() calls
+    // with no pause left the app, four spaced 500ms apart did not. A
+    // buffer of ten absorbed the same burst and the page stayed put,
+    // and it heals itself because every pop pushes one back. A real
+    // swipe takes a couple of hundred milliseconds, so ten is far more
+    // than a child can outrun.
     (function () {
         if (window.__miriseBackGuard) { return; }
         window.__miriseBackGuard = true;
+        var DEPTH = 10;
         function keepPut () {
             try { history.pushState({mirise: 1}, '', location.href); } catch (e) { /* ignore */ }
         }
-        keepPut();
+        for (var i = 0; i < DEPTH; i++) { keepPut(); }
         window.addEventListener('popstate', keepPut);
     })();
 
