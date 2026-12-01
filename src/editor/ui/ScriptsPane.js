@@ -127,6 +127,9 @@ export default class ScriptsPane {
             return;
         }
         ScratchJr.getActiveScript().owner.prepareCaret(b);
+        if (ctx) {
+            ctx.caret = sc.flowCaret;
+        }
         for (var i = 1; i < sc.dragList.length; i++) {
             b = sc.dragList[i];
             var pos = new WebKitCSSMatrix(window.getComputedStyle(b.div).webkitTransform);
@@ -159,18 +162,31 @@ export default class ScriptsPane {
     static blockFeedback (dx, dy, e, ctx) {
         var mt = (ctx && ctx.multiTouch) ? ctx : null;
         var script = ScratchJr.getActiveScript().owner;
+        if (mt) {
+            // The pane has a single active caret; it belongs to the
+            // drag that moved most recently. Swap in this drag's caret
+            // (created at pickup) when another drag used the pane last.
+            if (script.flowCaret !== mt.caret) {
+                script.removeCaret();
+                script.flowCaret = mt.caret || null;
+                if (mt.caret && !mt.caret.div.parentNode) {
+                    script.sc.appendChild(mt.caret.div);
+                }
+            }
+        }
+        var dragList = mt ? mt.dragList : script.dragList;
         var limit = gn('palette').parentNode.offsetTop + gn('palette').parentNode.offsetHeight;
         var ycor = dy + (mt ? mt.canvas : Events.dragcanvas).offsetHeight;
         if (ycor < limit) {
             script.removeCaret();
         } else {
             script.removeCaret();
-            script.insertCaret(dx, dy);
+            script.insertCaret(dx, dy, mt ? mt.dragList : null);
         }
         var thumb;
-        switch (Palette.getLandingPlace(script.dragList[0].div, e)) {
+        switch (Palette.getLandingPlace(dragList[0].div, e)) {
         case 'library':
-            thumb = Palette.getHittedThumb(script.dragList[0].div, gn('spritecc'));
+            thumb = Palette.getHittedThumb(dragList[0].div, gn('spritecc'));
             if (thumb && (gn(thumb.owner).owner.type == ScratchJr.getSprite().type)) {
                 Thumbs.quickHighlight(thumb);
             } else {
@@ -201,6 +217,11 @@ export default class ScriptsPane {
         ctx = (ctx && ctx.multiTouch) ? ctx : null;
         e.preventDefault();
         var sc = ScratchJr.getActiveScript();
+        if (ctx) {
+            // The pane-level drop helpers read the Scripts dragList;
+            // point it at the stack that is actually dropping.
+            sc.owner.dragList = ctx.dragList;
+        }
         var spr = sc.owner.spr.id;
         var page = ScratchJr.stage.currentPage;
         switch (Palette.getLandingPlace(el, e)) {

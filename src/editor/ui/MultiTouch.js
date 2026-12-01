@@ -13,9 +13,11 @@
  * draggingBlock / dropBlock run with this context instead of the
  * Events globals. A tap (no drag) runs the strip, as before.
  *
- * Stage 1: contexts are per-pointer, but only one pickup (lifted stack)
- * is active at a time — Scripts.dragList and the insertion caret are
- * still per-pane singletons. Simultaneous pickups arrive in stage 2.
+ * Stage 2: several stacks can be held and moved at once. The pane
+ * still owns a single insertion caret and dragList slot; both follow
+ * whichever drag is being processed (the caret is swapped per drag in
+ * ScriptsPane.blockFeedback, and a dropping drag refreshes its caret
+ * and dragList before ScriptsPane.dropBlock runs).
  */
 
 import ScratchJr from '../ScratchJr';
@@ -24,15 +26,6 @@ import {gn, localx, localy, scaleMultiplier, hit3DRect} from '../../utils/lib';
 
 const contexts = new Map(); // pointerId -> drag context
 let installed = false;
-
-function activePickup () {
-    for (const ctx of contexts.values()) {
-        if (ctx.picked) {
-            return ctx;
-        }
-    }
-    return null;
-}
 
 export default class MultiTouch {
     static install () {
@@ -118,12 +111,6 @@ export default class MultiTouch {
             if (Math.sqrt(dx * dx + dy * dy) < 10 * scaleMultiplier) {
                 return;
             }
-            var other = activePickup();
-            if (other && other !== ctx) {
-                // Stage 1: one pickup at a time. This pointer stays a
-                // pending tap until the other drag drops.
-                return;
-            }
             ScriptsPane.prepareToDrag(e, ctx);
             if (!ctx.canvas) {
                 return;
@@ -148,6 +135,9 @@ export default class MultiTouch {
             }
             return;
         }
+        // Another drag may have used the pane's caret last; refresh this
+        // drag's insertion point at the drop position before dropping.
+        ScriptsPane.blockFeedback(ctx.canvas.left, ctx.canvas.top, e, ctx);
         ScriptsPane.dropBlock(e, ctx.canvas, ctx);
     }
 }

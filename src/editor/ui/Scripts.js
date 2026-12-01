@@ -605,7 +605,13 @@ export default class Scripts {
         this.flowCaret.div.style.visibility = 'hidden';
     }
 
-    insertCaret (x, y) {
+    // dragList is passed only by the Mirise Junior multi-touch layer:
+    // with several drags in flight, the caret must follow the drag that
+    // is currently being processed.
+    insertCaret (x, y, dragList) {
+        if (dragList) {
+            this.dragList = dragList;
+        }
         if (this.flowCaret == null) {
             return;
         }
