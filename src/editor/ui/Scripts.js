@@ -6,6 +6,7 @@ import ScratchJr from '../ScratchJr';
 import Block from '../blocks/Block';
 import BlockSpecs from '../blocks/BlockSpecs';
 import ScriptsPane from './ScriptsPane';
+import MultiTouch from './MultiTouch';
 import Events from '../../utils/Events';
 import ScratchAudio from '../../utils/ScratchAudio';
 import {gn, newHTML, setCanvasSize, setProps,
@@ -43,6 +44,11 @@ export default class Scripts {
     ////////////////////////////////////////////////
 
     scriptsMouseDown (e) {
+        // Mirise Junior: touches claimed by the multi-touch layer
+        // (MultiTouch) must not also start a legacy single drag.
+        if (MultiTouch.touchActive()) {
+            return;
+        }
         if (isTablet && e.touches && (e.touches.length > 1)) {
             return;
         }

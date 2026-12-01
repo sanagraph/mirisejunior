@@ -8,6 +8,7 @@ import Events from '../../utils/Events';
 import Scroll from './Scroll';
 import Menu from '../blocks/Menu';
 import ScratchAudio from '../../utils/ScratchAudio';
+import MultiTouch from './MultiTouch';
 import {gn, localx, localy, newHTML, isTablet,
     globalx, globaly, setCanvasSize, getDocumentHeight, frame} from '../../utils/lib';
 
@@ -31,6 +32,7 @@ export default class ScriptsPane {
         setCanvasSize(div, div.offsetWidth, h - div.offsetTop);
         scroll = new Scroll(div, 'scriptscontainer', div.offsetWidth,
             h - div.offsetTop, ScratchJr.getActiveScript, ScratchJr.getBlocks);
+        MultiTouch.install(); // Mirise Junior: multi-touch scripts pane
     }
 
     static setActiveScript (sprname) {
@@ -63,48 +65,65 @@ export default class ScriptsPane {
         ScratchJr.userStart = true;
     }
 
-    static prepareToDrag (e) {
+    static prepareToDrag (e, ctx) {
         e.preventDefault();
         var pt = Events.getTargetPoint(e);
-        ScriptsPane.pickBlock(pt.x, pt.y, e);
+        ScriptsPane.pickBlock(pt.x, pt.y, e, ctx);
     }
 
-    static pickBlock (x, y, e) {
+    // ctx is a Mirise Junior MultiTouch drag context; when it is absent
+    // the legacy Events globals are used, exactly as before.
+    static pickBlock (x, y, e, ctx) {
+        ctx = (ctx && ctx.multiTouch) ? ctx : null;
         if (!ScratchJr.runtime.inactive()) {
             ScratchJr.stopStrips();
         }
         ScriptsPane.cleanCarets();
         ScratchJr.unfocus(e);
         var sc = ScratchJr.getActiveScript().owner;
-        sc.dragList = sc.findGroup(Events.dragthumbnail.owner);
+        var thumbnail = ctx ? ctx.thumbnail : Events.dragthumbnail;
+        sc.dragList = sc.findGroup(thumbnail.owner);
+        if (ctx) {
+            ctx.dragList = sc.dragList;
+        }
         sc.flowCaret = null;
-        var sy = Events.dragthumbnail.parentNode.scrollTop;
-        var sx = Events.dragthumbnail.parentNode.scrollLeft;
-        Events.dragmousex = x;
-        Events.dragmousey = y;
+        var sy = thumbnail.parentNode.scrollTop;
+        var sx = thumbnail.parentNode.scrollLeft;
+        if (ctx) {
+            ctx.mousex = x;
+            ctx.mousey = y;
+        } else {
+            Events.dragmousex = x;
+            Events.dragmousey = y;
+        }
         var lpt = {
-            x: localx(Events.dragthumbnail.parentNode, x),
-            y: localy(Events.dragthumbnail.parentNode, y)
+            x: localx(thumbnail.parentNode, x),
+            y: localy(thumbnail.parentNode, y)
         };
-        var mx = Events.dragmousex - globalx(Events.dragDiv) - lpt.x + Events.dragthumbnail.left;
-        var my = Events.dragmousey - globaly(Events.dragDiv) - lpt.y + Events.dragthumbnail.top;
-        var mtx = new WebKitCSSMatrix(window.getComputedStyle(Events.dragthumbnail).webkitTransform);
+        var mx = (ctx ? ctx.mousex : Events.dragmousex) - globalx(Events.dragDiv) - lpt.x + thumbnail.left;
+        var my = (ctx ? ctx.mousey : Events.dragmousey) - globaly(Events.dragDiv) - lpt.y + thumbnail.top;
+        var mtx = new WebKitCSSMatrix(window.getComputedStyle(thumbnail).webkitTransform);
         my -= sy;
         mx -= sx;
-        Events.dragcanvas = Events.dragthumbnail;
-        Events.dragcanvas.origin = 'scripts';
-        Events.dragcanvas.startx = mtx.m41;
-        Events.dragcanvas.starty = mtx.m42;
-        if (!Events.dragcanvas.isReporter && Events.dragcanvas.parentNode) {
-            Events.dragcanvas.parentNode.removeChild(Events.dragcanvas);
+        var canvas = thumbnail;
+        if (ctx) {
+            ctx.canvas = canvas;
+        } else {
+            Events.dragcanvas = canvas;
         }
-        Events.move3D(Events.dragcanvas, mx, my);
-        Events.dragcanvas.style.zIndex = ScratchJr.dragginLayer;
-        Events.dragDiv.appendChild(Events.dragcanvas);
-        var b = Events.dragcanvas.owner;
+        canvas.origin = 'scripts';
+        canvas.startx = mtx.m41;
+        canvas.starty = mtx.m42;
+        if (!canvas.isReporter && canvas.parentNode) {
+            canvas.parentNode.removeChild(canvas);
+        }
+        Events.move3D(canvas, mx, my);
+        canvas.style.zIndex = ScratchJr.dragginLayer;
+        Events.dragDiv.appendChild(canvas);
+        var b = canvas.owner;
         b.detachBlock();
         //	b.lift();
-        if (Events.dragcanvas.isReporter) {
+        if (canvas.isReporter) {
             return;
         }
         ScratchJr.getActiveScript().owner.prepareCaret(b);
@@ -115,7 +134,7 @@ export default class ScriptsPane {
             var dy = pos.m42 - mtx.m42;
             b.moveBlock(dx, dy);
             //   b.lift();
-            Events.dragcanvas.appendChild(b.div);
+            canvas.appendChild(b.div);
         }
     }
 
@@ -123,19 +142,25 @@ export default class ScriptsPane {
     //  Events MouseMove
     ////////////////////////////////////////////////
 
-    static draggingBlock (e) {
+    // Note: the legacy Events path calls draggingBlock(e, dragcanvas) —
+    // the second argument there is the dragged element, not a context.
+    // Only an object marked multiTouch counts as a MultiTouch context.
+    static draggingBlock (e, ctx) {
         e.preventDefault();
-        var pt = Events.getTargetPoint(e);
-        var dx = pt.x - Events.dragmousex;
-        var dy = pt.y - Events.dragmousey;
-        Events.move3D(Events.dragcanvas, dx, dy);
-        ScriptsPane.blockFeedback(Events.dragcanvas.left, Events.dragcanvas.top, e);
+        var mt = (ctx && ctx.multiTouch) ? ctx : null;
+        var pt = mt ? {x: e.clientX, y: e.clientY} : Events.getTargetPoint(e);
+        var canvas = mt ? mt.canvas : Events.dragcanvas;
+        var dx = pt.x - (mt ? mt.mousex : Events.dragmousex);
+        var dy = pt.y - (mt ? mt.mousey : Events.dragmousey);
+        Events.move3D(canvas, dx, dy);
+        ScriptsPane.blockFeedback(canvas.left, canvas.top, e, mt);
     }
 
-    static blockFeedback (dx, dy, e) {
+    static blockFeedback (dx, dy, e, ctx) {
+        var mt = (ctx && ctx.multiTouch) ? ctx : null;
         var script = ScratchJr.getActiveScript().owner;
         var limit = gn('palette').parentNode.offsetTop + gn('palette').parentNode.offsetHeight;
-        var ycor = dy + Events.dragcanvas.offsetHeight;
+        var ycor = dy + (mt ? mt.canvas : Events.dragcanvas).offsetHeight;
         if (ycor < limit) {
             script.removeCaret();
         } else {
@@ -172,7 +197,8 @@ export default class ScriptsPane {
     //  Events MouseUP
     ////////////////////////////////////////////////
 
-    static dropBlock (e, el) {
+    static dropBlock (e, el, ctx) {
+        ctx = (ctx && ctx.multiTouch) ? ctx : null;
         e.preventDefault();
         var sc = ScratchJr.getActiveScript();
         var spr = sc.owner.spr.id;
@@ -181,11 +207,11 @@ export default class ScriptsPane {
         case 'scripts':
             var dx = localx(sc, el.left);
             var dy = localy(sc, el.top);
-            ScriptsPane.blockDropped(sc, dx, dy);
+            ScriptsPane.blockDropped(sc, dx, dy, ctx ? ctx.canvas : undefined);
             break;
         case 'library':
             var thumb = Palette.getHittedThumb(el, gn('spritecc'));
-            ScriptsPane.blockDropped(ScratchJr.getActiveScript(), el.startx, el.starty);
+            ScriptsPane.blockDropped(ScratchJr.getActiveScript(), el.startx, el.starty, ctx ? ctx.canvas : undefined);
             if (thumb && (gn(thumb.owner).owner.type == gn(page.currentSpriteName).owner.type)) {
                 ScratchJr.storyStart('ScriptsPane.dropBlock:library');
                 ScratchAudio.sndFX('copy.wav');
@@ -216,14 +242,18 @@ export default class ScriptsPane {
             who: spr
         });
         ScratchJr.getActiveScript().owner.dragList = [];
+        if (ctx) {
+            ctx.dragList = [];
+        }
     }
 
-    static blockDropped (sc, dx, dy) {
-        Events.dragcanvas.style.zIndex = '';
+    static blockDropped (sc, dx, dy, canvas) {
+        var cv = canvas || Events.dragcanvas;
+        cv.style.zIndex = '';
         var script = ScratchJr.getActiveScript().owner;
         ScriptsPane.cleanCarets();
-        script.addBlockToScripts(Events.dragcanvas, dx, dy);
-        script.layout(Events.dragcanvas.owner);
+        script.addBlockToScripts(cv, dx, dy);
+        script.layout(cv.owner);
         if (sc.id == ScratchJr.getActiveScript().id) {
             scroll.adjustCanvas();
             scroll.refresh();
