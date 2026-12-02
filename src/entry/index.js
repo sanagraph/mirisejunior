@@ -112,7 +112,11 @@ function indexLoadStart () {
     indexHideSplash();
     showLogo();
     showGear();
-    gn('gettings').className = 'gettings show';
+    // Mirise Junior: no help ('?') button on the start screen -
+    // it led to the intro video, which the classroom does not
+    // use (teacher's instruction, 2026-12-03). The element stays
+    // hidden; the house button below is centred instead (see
+    // start.css).
     gn('startcode').className = 'startcode show';
 
     indexSetAnalyticsPrefs();
