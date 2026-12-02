@@ -222,7 +222,15 @@ export default class Ink {
         }
         let m = null;
         try {
-            m = el.getTransformToElement(gn('layer1'));
+            // getTransformToElement is gone from current browsers;
+            // compose the same matrix from the two CTMs (both are
+            // relative to the shared SVG viewport, so the layer's
+            // inverse brings the element's into layer coordinates).
+            const elCtm = el.getCTM();
+            const layerCtm = gn('layer1').getCTM();
+            if (elCtm && layerCtm) {
+                m = layerCtm.inverse().multiply(elCtm);
+            }
         } catch (e) {
             m = null;
         }
