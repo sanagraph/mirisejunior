@@ -687,7 +687,20 @@ export default class PaintAction {
                 }
             }
         } else {
-            PaintAction.removeShape(evt);
+            // A tap (no drag) on empty canvas leaves a dot of the
+            // pen's width, so even the smallest tap makes a mark.
+            // A tap on an existing shape keeps the old behaviour:
+            // the shape is left for the click handler to recolour.
+            var who = Ghost.findWho(evt);
+            if (!who || (who == currentShape) || (who.getAttribute('fixed') == 'yes')) {
+                var dot = Ink.tapDot(currentShape);
+                currentShape = dot ? dot : undefined;
+                if (dot) {
+                    PaintUndo.record();
+                }
+            } else {
+                PaintAction.removeShape(evt);
+            }
         }
     }
 

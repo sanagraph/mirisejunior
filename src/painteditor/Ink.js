@@ -230,7 +230,6 @@ export default class Ink {
        The polyline is always removed. Returns the new element, or
        null when the stroke left nothing drawable. */
     static finishStroke (shape) {
-        const layer = gn('layer1');
         const pts = [];
         const list = shape.points;
         for (let i = 0; i < list.numberOfItems; i++) {
@@ -245,10 +244,51 @@ export default class Ink {
         if (pts.length < 2 || !color || !(width > 0)) {
             return null;
         }
-        let poly = Ink.outline(Ink.fitLight(pts, 0.6, 1), width);
+        const poly = Ink.outline(Ink.fitLight(pts, 0.6, 1), width);
         if (!poly.length) {
             return null;
         }
+        return Ink.commit(poly, color);
+    }
+
+    /* A tap with the pen (no drag) leaves a round dot of the pen's
+       width at the tap point. The in-progress polyline is removed;
+       the dot goes through the same union as a stroke, so a dot on
+       the end of a same-colour line joins it. Returns the element,
+       or null when nothing could be drawn. */
+    static tapDot (shape) {
+        const list = shape.points;
+        const color = shape.getAttribute('stroke');
+        const width = parseFloat(shape.getAttribute('stroke-width')) || 0;
+        const p0 = (list && list.numberOfItems > 0) ? list.getItem(0) : null;
+        if (shape.parentNode) {
+            shape.parentNode.removeChild(shape);
+        }
+        if (!p0 || !color || !(width > 0)) {
+            return null;
+        }
+        const r = width / 2;
+        const seg = 20;
+        const disc = [];
+        for (let k = 0; k < seg; k++) {
+            const a = (k / seg) * Math.PI * 2;
+            disc.push(new C.IntPoint(
+                Math.round((p0.x + r * Math.cos(a)) * S),
+                Math.round((p0.y + r * Math.sin(a)) * S)));
+        }
+        const poly = Ink.tidy([disc]);
+        if (!poly.length) {
+            return null;
+        }
+        return Ink.commit(poly, color);
+    }
+
+    /* Union a finished polygon with the same-colour ink lines it
+       touches (unless covered), then add it on top of layer1 as a
+       data-ink="line" path. Returns the new element, or null when
+       the union left nothing. */
+    static commit (poly, color) {
+        const layer = gn('layer1');
         let again = true;
         while (again) {
             again = false;
