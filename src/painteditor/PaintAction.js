@@ -47,6 +47,13 @@ let startAngle = 0;
 let dragging = false;
 let timeoutEvent;
 let mindist = 10;
+// Mirise Junior: the freehand pen (and the eraser preview, which
+// shares pathMouseMove) starts recording far earlier than the
+// other tools. With the shared 10 a stroke drew nothing until
+// the finger had moved 10 units, and a shorter stroke collapsed
+// into the tap dot; 2 keeps a true tap (with a little jitter)
+// on the dot while making the dead zone imperceptible.
+let pathMindist = 2;
 
 
 //Main Events
@@ -526,7 +533,7 @@ export default class PaintAction {
     static pathMouseMove (evt) {
         var pt = PaintAction.getScreenPt(evt);
         var delta = Vector.diff(pt, Paint.initialPoint);
-        if (!dragging && (Vector.len(delta) > mindist)) {
+        if (!dragging && (Vector.len(delta) > pathMindist)) {
             dragging = true;
         }
         if (!dragging) {
