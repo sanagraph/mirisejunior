@@ -4,6 +4,7 @@ import PaintUndo from './PaintUndo';
 import ScratchAudio from '../utils/ScratchAudio';
 import SVGTools from './SVGTools';
 import Path from './Path';
+import Ink from './Ink';
 import Transform from './Transform';
 import Ghost from './Ghost';
 import Vector from '../geom/Vector';
@@ -261,19 +262,10 @@ export default class PaintAction {
     }
 
     static pathMouseDown () {
+        // Ink strokes are never joined end-to-end (Ink.finishStroke
+        // outlines and unions them instead), so there is no
+        // join-preview here anymore.
         currentShape = SVGTools.addPolyline(gn('layer1'), Paint.initialPoint.x, Paint.initialPoint.y);
-        var mt = Path.getClosestPath(Paint.initialPoint, currentShape, gn('layer1'), Path.maxDistance());
-        if (!mt) {
-            return;
-        }
-        var s = currentShape.getAttribute('stroke');
-        var sw = currentShape.getAttribute('stroke-width');
-        if ((s != mt.getAttribute('stroke')) || (sw != mt.getAttribute('stroke-width'))) {
-            return;
-        }
-        var g = SVGTools.createGroup(gn('draglayer'), 'cusorstate');
-        Ghost.getKid(g, mt, 0.7);
-        target = mt;
     }
 
     static selectTarget () {
@@ -681,27 +673,17 @@ export default class PaintAction {
 
     static pathMouseUp (evt) {
         if (dragging) {
-            currentShape = Path.process(currentShape);
-            var box1 = SVGTools.getBox(currentShape);
-            var box2 = new Rectangle(0, 0, Paint.workspaceWidth, Paint.workspaceHeight);
-            if (!box1.intersects(box2)) {
-                PaintAction.removeShape(evt); // outside the working area
-            } else if (!SVG2Canvas.isCloseDPath(currentShape)) { // check if it is a join issue
-                var pt = PaintAction.getScreenPt(evt);
-                var mt = Path.getClosestPath(pt, currentShape,
-                    gn('layer1'), Path.maxDistance()); // check the end
-                if (!mt) {
-                    pt = Path.getCommands(currentShape.getAttribute('d'))[0].pt;
-                    mt = Path.getClosestPath(pt,
-                        currentShape, gn('layer1'), Path.maxDistance()); // check the start
-                }
-                var s = currentShape.getAttribute('stroke');
-                var sw = currentShape.getAttribute('stroke-width');
-                if (mt && (s == mt.getAttribute('stroke')) && (sw == mt.getAttribute('stroke-width'))) {
-                    currentShape = Path.join(currentShape, mt, pt);
-                }
-                if (gn('staticbkg')) {
-                    Path.checkBackgroundCrop(currentShape);
+            // Freehand strokes become ink: a filled outline shape,
+            // unioned with same-colour ink it touches (see Ink.js).
+            var ink = Ink.finishStroke(currentShape);
+            currentShape = ink ? ink : undefined;
+            if (ink) {
+                var box1 = SVGTools.getBox(ink);
+                var box2 = new Rectangle(0, 0, Paint.workspaceWidth, Paint.workspaceHeight);
+                if (!box1.intersects(box2)) {
+                    PaintAction.removeShape(evt); // outside the working area
+                } else if (gn('staticbkg')) {
+                    Path.checkBackgroundCrop(ink);
                 }
             }
         } else {
@@ -792,6 +774,15 @@ export default class PaintAction {
 
     static setStrokeSizeAndColor () {
         if (!currentShape) {
+            return;
+        }
+        if (currentShape.getAttribute('data-ink')) {
+            // Ink shapes have no stroke to recolour: a pen tap
+            // changes their fill. Their width is fixed at draw time.
+            if (currentShape.getAttribute('fill') != Paint.fillcolor) {
+                currentShape.setAttribute('fill', Paint.fillcolor);
+                PaintUndo.record();
+            }
             return;
         }
         if ((currentShape.getAttribute('stroke') == Paint.fillcolor)

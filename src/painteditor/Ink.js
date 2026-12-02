@@ -1,0 +1,291 @@
+import ClipperLib from './clipper-lib';
+import {gn, getIdFor} from '../utils/lib';
+
+/*
+ * Ink: freehand strokes as filled outline shapes (PLAN_paint_ink_20261202).
+ *
+ * A stroke drawn with the path tool becomes a closed outline <path> with
+ * fill = the pen colour, no stroke, and data-ink="line". Same-colour ink
+ * shapes that touch are unioned into one, unless another colour lies on
+ * top of the older shape (then the z-order would change, so they are
+ * left alone). The geometry is ported from the paint-lab prototype,
+ * which was written for this app and measured on a real Android tablet;
+ * Clipper does the polygon work (see clipper-lib.js, Boost license).
+ *
+ * Coordinates: layer1 user units in the DOM, integer units of 1/100
+ * inside Clipper. Path data written by this module uses only M/L/z so
+ * SVG2Canvas (stage rendering, thumbnails, hit tests) reads it back
+ * exactly; holes are opposite-wound subpaths, which the canvas fills
+ * correctly with the default nonzero rule, so no fill-rule is set.
+ */
+
+const C = ClipperLib;
+const S = 100;
+const CT = C.ClipType;
+const NZ = C.PolyFillType.pftNonZero;
+const SVGNS = 'http://www.w3.org/2000/svg';
+
+const sub = (a, b) => ({x: a.x - b.x, y: a.y - b.y});
+const add = (a, b) => ({x: a.x + b.x, y: a.y + b.y});
+const mul = (a, k) => ({x: a.x * k, y: a.y * k});
+const len = (a) => Math.hypot(a.x, a.y);
+const dot = (a, b) => a.x * b.x + a.y * b.y;
+const unit = (a) => {
+    const l = len(a);
+    return l ? mul(a, 1 / l) : {x: 0, y: 0};
+};
+
+export default class Ink {
+    /* ---------------- Clipper helpers (from the prototype) ---------------- */
+
+    static bool (op, a, b) {
+        const c = new C.Clipper();
+        const r = new C.Paths();
+        c.AddPaths(a, C.PolyType.ptSubject, true);
+        if (b && b.length) {
+            c.AddPaths(b, C.PolyType.ptClip, true);
+        }
+        c.Execute(op, r, NZ, NZ);
+        return r;
+    }
+
+    static tidy (p) {
+        return C.Clipper.CleanPolygons(p, 2).filter(q => q.length > 2);
+    }
+
+    static box (p) {
+        let a = 1e9, b = 1e9, c = -1e9, d = -1e9;
+        for (const q of p) {
+            for (const v of q) {
+                if (v.X < a) a = v.X;
+                if (v.Y < b) b = v.Y;
+                if (v.X > c) c = v.X;
+                if (v.Y > d) d = v.Y;
+            }
+        }
+        return [a, b, c, d];
+    }
+
+    static near (a, b) {
+        return a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
+    }
+
+    static hits (a, b) {
+        return Ink.near(Ink.box(a), Ink.box(b)) &&
+            Ink.bool(CT.ctIntersection, a, b).length > 0;
+    }
+
+    static outline (line, w) {
+        const o = new C.ClipperOffset(2, 5);
+        const r = new C.Paths();
+        o.AddPath(line.map(p => new C.IntPoint(Math.round(p.x * S), Math.round(p.y * S))),
+            C.JoinType.jtRound, C.EndType.etOpenRound);
+        o.Execute(r, w / 2 * S);
+        return Ink.tidy(r);
+    }
+
+    /* Path data for a polygon list. Lowercase z only: SVG2Canvas
+       isCloseDPath recognises nothing else. Numbers are rounded to
+       2 decimals by toFixed and never use exponent notation. */
+    static dAttr (p) {
+        return p.map(q => 'M' + q.map(v =>
+            +(v.X / S).toFixed(2) + ' ' + +(v.Y / S).toFixed(2)).join('L') + 'z').join('');
+    }
+
+    /* ---------------- line correction: "as the finger drew it" ---------------- */
+
+    /* Light touch: average neighbours only, and leave real corners alone.
+       Ported verbatim from the prototype's fitLight. */
+    static fitLight (src, gap, times) {
+        let p = [src[0]];
+        for (const v of src) {
+            if (len(sub(v, p[p.length - 1])) >= gap) {
+                p.push(v);
+            }
+        }
+        const end = src[src.length - 1];
+        if (len(sub(end, p[p.length - 1])) > .01) {
+            p.push(end);
+        }
+        if (p.length < 3) {
+            return p;
+        }
+        const keep = p.map((v, i) => {
+            if (!i || i === p.length - 1) {
+                return true;
+            }
+            let a = i, b = i;
+            while (a > 0 && len(sub(p[a], v)) < 5) a--;
+            while (b < p.length - 1 && len(sub(p[b], v)) < 5) b++;
+            return dot(unit(sub(p[a], v)), unit(sub(p[b], v))) > -.35;
+        });
+        for (let t = 0; t < times; t++) {
+            p = p.map((v, i) => keep[i] ? v : mul(add(add(p[i - 1], mul(v, 2)), p[i + 1]), .25));
+        }
+        const out = [p[0]];
+        for (let i = 0; i < p.length - 1; i++) {
+            const a = p[i], b = p[i + 1];
+            const pre = keep[i] ? a : p[i - 1];
+            const post = keep[i + 1] ? b : p[i + 2] || b;
+            const d = len(sub(b, a));
+            const n = Math.min(12, Math.max(1, Math.ceil(d / 1.5)));
+            for (let k = 1; k <= n; k++) {
+                const t = k / n, t2 = t * t, t3 = t2 * t;
+                const m1 = mul(sub(b, pre), .5), m2 = mul(sub(post, a), .5);
+                out.push(add(add(mul(a, 2 * t3 - 3 * t2 + 1), mul(m1, t3 - 2 * t2 + t)),
+                    add(mul(b, -2 * t3 + 3 * t2), mul(m2, t3 - t2))));
+            }
+        }
+        return out;
+    }
+
+    /* ---------------- reading existing ink elements ---------------- */
+
+    /* Parse an M/L/z-only path into subpaths of {x, y}. Returns null for
+       anything else (curves etc.), which this module never produces;
+       such an element is simply left out of merging. */
+    static subpaths (d) {
+        if (!d || /[^0-9eE.\-+,\sMLZmlz]/.test(d)) {
+            // a command letter other than M, L or Z is present
+            return null;
+        }
+        const out = [];
+        const chunks = d.split(/M/);
+        for (let i = 0; i < chunks.length; i++) {
+            const nums = chunks[i].replace(/z/gi, ' ').split(/[L,\s]+/)
+                .filter(t => t.length > 0).map(Number);
+            if (nums.length < 4 || nums.some(isNaN)) {
+                continue;
+            }
+            const pts = [];
+            for (let j = 0; j + 1 < nums.length; j += 2) {
+                pts.push({x: nums[j], y: nums[j + 1]});
+            }
+            if (pts.length > 2) {
+                out.push(pts);
+            }
+        }
+        return out.length ? out : null;
+    }
+
+    /* An element's polygons in layer1 coordinates (its own transform,
+       e.g. from being moved, is applied). Null when unreadable. */
+    static polygonsOf (el) {
+        const subs = Ink.subpaths(el.getAttribute('d'));
+        if (!subs) {
+            return null;
+        }
+        let m = null;
+        try {
+            m = el.getTransformToElement(gn('layer1'));
+        } catch (e) {
+            m = null;
+        }
+        return subs.map(pts => pts.map(p => {
+            let x = p.x, y = p.y;
+            if (m) {
+                x = m.a * p.x + m.c * p.y + m.e;
+                y = m.b * p.x + m.d * p.y + m.f;
+            }
+            return new C.IntPoint(Math.round(x * S), Math.round(y * S));
+        }));
+    }
+
+    /* Would unioning the shape at kids[idx] change what is seen?
+       Joining lifts the merged shape to the front of layer1, so it is
+       allowed only when nothing else lies over the older shape. */
+    static covered (kids, idx, ep, color) {
+        for (let j = idx + 1; j < kids.length; j++) {
+            const o = kids[j];
+            if (o.getAttribute('data-ink') == 'line' &&
+                (o.getAttribute('fill') || '').toLowerCase() == color.toLowerCase()) {
+                continue; // a same-colour ink line: a merge candidate itself
+            }
+            const op = (o.getAttribute('data-ink')) ? Ink.polygonsOf(o) : null;
+            if (op) {
+                if (Ink.hits(ep, op)) {
+                    return true;
+                }
+            } else {
+                let r = null;
+                try {
+                    r = o.getBBox();
+                } catch (e) {
+                    r = null;
+                }
+                if (r && Ink.near(Ink.box(ep),
+                    [r.x * S, r.y * S, (r.x + r.width) * S, (r.y + r.height) * S])) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /* ---------------- finishing a stroke ---------------- */
+
+    /* Turn the in-progress polyline into an ink path: fit the points,
+       outline them at the pen width, union with same-colour ink lines
+       that are not covered, and put the result on top of layer1.
+       The polyline is always removed. Returns the new element, or
+       null when the stroke left nothing drawable. */
+    static finishStroke (shape) {
+        const layer = gn('layer1');
+        const pts = [];
+        const list = shape.points;
+        for (let i = 0; i < list.numberOfItems; i++) {
+            const p = list.getItem(i);
+            pts.push({x: p.x, y: p.y});
+        }
+        const color = shape.getAttribute('stroke');
+        const width = parseFloat(shape.getAttribute('stroke-width')) || 0;
+        if (shape.parentNode) {
+            shape.parentNode.removeChild(shape);
+        }
+        if (pts.length < 2 || !color || !(width > 0)) {
+            return null;
+        }
+        let poly = Ink.outline(Ink.fitLight(pts, 0.6, 1), width);
+        if (!poly.length) {
+            return null;
+        }
+        let again = true;
+        while (again) {
+            again = false;
+            const kids = [];
+            for (let i = 0; i < layer.childElementCount; i++) {
+                kids.push(layer.childNodes[i]);
+            }
+            for (let k = kids.length - 1; k >= 0; k--) {
+                const el = kids[k];
+                if (el.getAttribute('data-ink') != 'line') {
+                    continue;
+                }
+                if ((el.getAttribute('fill') || '').toLowerCase() != color.toLowerCase()) {
+                    continue;
+                }
+                const ep = Ink.polygonsOf(el);
+                if (!ep || !Ink.hits(ep, poly)) {
+                    continue;
+                }
+                if (Ink.covered(kids, k, ep, color)) {
+                    continue;
+                }
+                poly = Ink.tidy(Ink.bool(CT.ctUnion, ep, poly));
+                layer.removeChild(el);
+                again = true;
+                break;
+            }
+        }
+        if (!poly.length) {
+            return null;
+        }
+        const path = document.createElementNS(SVGNS, 'path');
+        path.setAttribute('d', Ink.dAttr(poly));
+        path.setAttribute('fill', color);
+        path.setAttribute('data-ink', 'line');
+        path.setAttribute('id', getIdFor('path'));
+        layer.appendChild(path);
+        return path;
+    }
+}

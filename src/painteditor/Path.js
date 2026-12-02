@@ -977,6 +977,12 @@ export default class Path {
     ///////////////////////////////////////
 
     static enterEditMode (mt) {
+        if (mt && mt.getAttribute && mt.getAttribute('data-ink')) {
+            // Ink shapes are never point-edited: their outlines have
+            // far too many points, and showDots reads only the first
+            // contour, so holed shapes would break.
+            return;
+        }
         selector = SVGImage.getPathBorder(mt);
         Path.showDots(selector);
     }
