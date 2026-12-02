@@ -558,4 +558,62 @@ export default class Ink {
         }
         return true;
     }
+
+    /* The bucket tapped an ink fill that ink lines cut into parts:
+       overlay just the tapped part with the new colour (the
+       prototype's fillOn behaviour) instead of recolouring the
+       whole fill. The overlay is a new data-ink="fill" placed right
+       above the tapped fill, widened 0.4 like bucketFill so its rim
+       tucks under the dividing lines. Returns true when handled;
+       false (the fill is not really divided, or is unreadable)
+       means the caller recolours the whole fill as before. */
+    static bucketDivide (fillEl, pt, color) {
+        const layer = gn('layer1');
+        const v = new C.IntPoint(Math.round(pt.x * S), Math.round(pt.y * S));
+        const fp = Ink.polygonsOf(fillEl);
+        if (!fp || !Ink.inside(fp, v)) {
+            return false;
+        }
+        const lineP = [];
+        for (let i = 0; i < layer.childElementCount; i++) {
+            const el = layer.childNodes[i];
+            if (el === fillEl || el.getAttribute('data-ink') != 'line') {
+                continue;
+            }
+            const p = Ink.polygonsOf(el);
+            if (p) {
+                for (let j = 0; j < p.length; j++) {
+                    lineP.push(p[j]);
+                }
+            }
+        }
+        if (!lineP.length) {
+            return false;
+        }
+        const parts = Ink.islands(Ink.tree(CT.ctDifference, fp, lineP));
+        if (parts.length < 2) {
+            return false;
+        }
+        let mine = null;
+        for (let i = 0; i < parts.length; i++) {
+            if (Ink.inside(parts[i], v)) {
+                mine = parts[i];
+                break;
+            }
+        }
+        if (!mine) {
+            return false;
+        }
+        const p = Ink.tidy(Ink.grow(mine, 0.4));
+        if (!p.length) {
+            return false;
+        }
+        const path = document.createElementNS(SVGNS, 'path');
+        path.setAttribute('d', Ink.dAttr(p));
+        path.setAttribute('fill', color);
+        path.setAttribute('data-ink', 'fill');
+        path.setAttribute('id', getIdFor('path'));
+        layer.insertBefore(path, fillEl.nextSibling);
+        return true;
+    }
 }

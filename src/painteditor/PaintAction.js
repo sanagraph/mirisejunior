@@ -825,6 +825,17 @@ export default class PaintAction {
 
     static paintBucketMouseUp (evt) {
         PaintAction.fingerUp(evt);
+        // Ink divided fill: a bucket tap on an ink fill that ink
+        // lines cut into parts colours only the tapped part (see
+        // Ink.bucketDivide); an undivided fill falls through to the
+        // ordinary whole-shape recolour below.
+        if (currentShape && currentShape.getAttribute('data-ink') == 'fill') {
+            if (Ink.bucketDivide(currentShape, PaintAction.getScreenPt(evt), Paint.fillcolor)) {
+                ScratchAudio.sndFX('splash.wav');
+                PaintUndo.record();
+                return;
+            }
+        }
         // Ink hole fill: a bucket tap that is not on a shape tries
         // to fill the area enclosed by ink lines (see Ink.bucketFill).
         // Anything else keeps the ordinary bucket behaviour.
