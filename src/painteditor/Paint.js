@@ -374,6 +374,11 @@ export default class Paint {
         }
     }
 
+    // Mirise Junior: is the paint editor on screen right now?
+    static isOpen () {
+        return !!paintFrame && /(^|\s)appear(\s|$)/.test(paintFrame.className);
+    }
+
     static close () {
         OS.analyticsEvent('paint_editor', 'paint_editor_close');
         saving = true;
@@ -394,7 +399,7 @@ export default class Paint {
         }, 500); // delay so it doesn't open the info box
     }
 
-    static backToProject (e) {
+    static backToProject (e, done) {
         e.preventDefault();
         e.stopPropagation();
         if (saving) {
@@ -411,10 +416,19 @@ export default class Paint {
         PaintAction.clearDragGroup();
         ScratchJr.unfocus();
         ScratchAudio.sndFX('tap.wav');
+        // Mirise Junior: an optional completion callback for the
+        // save-on-leave path, invoked after the page/sprite change
+        // has been applied (see ScratchJr.saveOnLeave).
         if ((spriteId == null) && (currentName == null)) {
-            Paint.savePageImage(Paint.changePage);
+            Paint.savePageImage(done ? function () {
+                Paint.changePage();
+                done();
+            } : Paint.changePage);
         } else {
-            Paint.saveSprite(Paint.changePageSprite);
+            Paint.saveSprite(done ? function () {
+                Paint.changePageSprite();
+                done();
+            } : Paint.changePageSprite);
         }
         ScratchJr.onBackButtonCallback.pop();
     }

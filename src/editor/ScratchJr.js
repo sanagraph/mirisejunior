@@ -59,6 +59,7 @@ let version = undefined;
 
 let autoSaveEnabled = true;
 let autoSaveSetInterval = null;
+let leaveSaveInstalled = false;
 
 let onBackButtonCallback = [];
 
@@ -230,6 +231,73 @@ export default class ScratchJr {
         window.onmousedown = ScratchJr.unfocus;
         window.ontouchend = undefined;
         window.onmouseup = undefined;
+        // Mirise Junior: save when the page is left (once only -
+        // editorEvents runs again every time the paint editor
+        // closes).
+        if (!leaveSaveInstalled) {
+            leaveSaveInstalled = true;
+            window.addEventListener('pagehide', ScratchJr.saveOnLeave);
+            document.addEventListener('visibilitychange', function () {
+                if (document.visibilityState == 'hidden') {
+                    ScratchJr.saveOnLeave();
+                }
+            });
+        }
+    }
+
+    /* Mirise Junior: leaving must not lose work. Policy decided
+       with the teacher (2026-12-03): leaving saves, and leaving
+       the paint editor counts as pressing its check button. The
+       native app gets a pause callback for this; the web build
+       never does, so the browser events stand in for it -
+       visibilitychange hidden covers app switching, tab switching
+       and sleep, pagehide covers navigating away and closing.
+       Until now only the 30-second autosave stood between a child
+       and losing everything drawn since the last tick. */
+    static saveOnLeave () {
+        if (!ScratchJr.isEditable() || Project.error) {
+            return;
+        }
+        if (!stage || !stage.currentPage) {
+            return; // the editor has not finished loading
+        }
+        var finished = false;
+        var finish = function () {
+            if (finished) {
+                return;
+            }
+            finished = true;
+            var tries = 0;
+            var attempt = function () {
+                if (!Project.saving) {
+                    ScratchJr.saveProject(null, function () {});
+                } else if (++tries < 15) {
+                    setTimeout(attempt, 200);
+                }
+            };
+            attempt();
+        };
+        if (Paint.isOpen()) {
+            // Commit the painting exactly as the check button
+            // does, then save the project once it has closed. The
+            // watcher is the guarantee: the paint save's
+            // nothing-to-save path closes without ever invoking
+            // the completion callback.
+            Paint.backToProject({
+                preventDefault: function () {},
+                stopPropagation: function () {}
+            }, finish);
+            var watchTries = 0;
+            var watch = setInterval(function () {
+                watchTries++;
+                if (!Paint.isOpen() || watchTries > 30) {
+                    clearInterval(watch);
+                    finish();
+                }
+            }, 150);
+        } else {
+            finish();
+        }
     }
 
     static unfocus (evt) {
