@@ -760,7 +760,16 @@ export default class SVGTools {
                 if (elem.tagName != 'path') {
                     continue;
                 }
-                if (elem.getAttribute('d') == mt.getAttribute('d')) {
+                // Same outline alone is not a duplicate: a shape is
+                // drawn as a fill path and a border path sharing one
+                // d (the star's pale fill and blue outline), and
+                // copying must not delete either. Only a path that
+                // also matches in fill, stroke and stroke-width is
+                // the same drawing twice.
+                if (elem.getAttribute('d') == mt.getAttribute('d') &&
+                    elem.getAttribute('fill') == mt.getAttribute('fill') &&
+                    elem.getAttribute('stroke') == mt.getAttribute('stroke') &&
+                    elem.getAttribute('stroke-width') == mt.getAttribute('stroke-width')) {
                     if ((mt.id.indexOf('pathborder_image') > -1) && (elem.id.indexOf('pathborder_image') > -1)) {
                         var imageid = elem.id.substring(String('pathborder_').length, elem.id.length);
                         var group = gn('group_' + imageid);
