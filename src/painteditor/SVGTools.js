@@ -842,6 +842,12 @@ export default class SVGTools {
         if (elem.getAttribute('stroke-linecap')) {
             shape.setAttribute('stroke-linecap', elem.getAttribute('stroke-linecap'));
         }
+        // Mirise Junior: a copy of an ink shape stays an ink shape,
+        // or the eraser, the union and the edit-mode guard (all of
+        // which key on data-ink) would treat it as a legacy shape.
+        if (elem.getAttribute('data-ink')) {
+            shape.setAttribute('data-ink', elem.getAttribute('data-ink'));
+        }
         shape.setAttribute('id', getIdFor(elem.tagName));
         var ang = Transform.getRotationAngle(elem);
         var mtx = undefined;
