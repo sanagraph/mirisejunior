@@ -32,7 +32,12 @@
  * to stage 3, never to the pinch. Both pinch fingers are inert for
  * dragging until they lift; when one lifts, the other stays inert
  * too (the pane's one-finger pan is the legacy background drag,
- * which the pinch cancels when it starts).
+ * which the pinch cancels when it starts). "Pane space" is the
+ * whole scripts frame (#scripts), not the zoom container: zoomed
+ * out, the container shrinks inside the frame, and a pinch that
+ * starts on the frame outside it must still count. A double-tap
+ * on empty pane space is the one-gesture way back to 100%
+ * (ScriptsZoom.reset).
  */
 
 import ScratchJr from '../ScratchJr';
@@ -44,6 +49,7 @@ import {gn, localx, localy, scaleMultiplier, hit3DRect} from '../../utils/lib';
 const contexts = new Map(); // pointerId -> drag context
 const panePointers = new Map(); // pointerId -> {x, y}: touches down in the pane
 let pinch = null; // {pointers: Map, startDist, startZ} while pinching
+let lastEmptyTap = null; // {time, x, y}: for the double-tap reset
 let installed = false;
 
 function firstPicked () {
@@ -134,6 +140,10 @@ export default class MultiTouch {
         if (container) {
             container.style.touchAction = 'none';
         }
+        var frame = gn('scripts');
+        if (frame) {
+            frame.style.touchAction = 'none';
+        }
     }
 
     // True while any touch/pen pointer is claimed by this layer. The
@@ -149,8 +159,11 @@ export default class MultiTouch {
         if (ScratchJr.onHold) {
             return;
         }
-        var container = gn('scriptscontainer');
-        if (container && e.target && container.contains(e.target)) {
+        // The pane region is the scripts frame, not the zoom
+        // container: the container is what the zoom shrinks, so at
+        // 0.6 most of the visible pane is frame, not container.
+        var frame = gn('scripts');
+        if (frame && e.target && frame.contains(e.target)) {
             panePointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
         }
         if (pinch) {
@@ -159,6 +172,23 @@ export default class MultiTouch {
             return;
         }
         var held = firstPicked();
+        if (!held && panePointers.size === 1 && panePointers.has(e.pointerId) &&
+            !blockHit(e)) {
+            // A tap on empty pane space: a second one close in time
+            // and place is the way back to 100%.
+            var now = Date.now();
+            if (lastEmptyTap && now - lastEmptyTap.time < 400 &&
+                Math.hypot(e.clientX - lastEmptyTap.x, e.clientY - lastEmptyTap.y) < 48) {
+                lastEmptyTap = null;
+                if (ScriptsZoom.scale() !== 1) {
+                    ScriptsZoom.reset();
+                    e.preventDefault();
+                    return;
+                }
+            } else {
+                lastEmptyTap = {time: now, x: e.clientX, y: e.clientY};
+            }
+        }
         if (!held && panePointers.size === 2) {
             // Pinch-zoom (stage 4) starts only when BOTH fingers
             // are on empty pane space, Antmarch's rule: a finger on
