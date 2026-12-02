@@ -13,7 +13,7 @@
  * assets/lobby/intro.mp4 (12 MB) is never cached - the fetch handler
  * lets .mp4 requests go straight to the network.
  */
-var CACHE = 'mirisejr-offline-v12';
+var CACHE = 'mirisejr-offline-v13';
 var CORE = [
     'LICENSE',
     'TRADEMARK',
@@ -179,6 +179,8 @@ var CORE = [
     'assets/paint/rotateOn.svg',
     'assets/paint/scissorsOff.svg',
     'assets/paint/scissorsOn.svg',
+    'assets/paint/eraserOff.svg',
+    'assets/paint/eraserOn.svg',
     'assets/paint/selectOff.svg',
     'assets/paint/selectOn.svg',
     'assets/paint/snapOff.svg',

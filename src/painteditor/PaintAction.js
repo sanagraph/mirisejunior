@@ -123,7 +123,7 @@ export default class PaintAction {
     }
 
     static stopAction (e) {
-        var list = ['path', 'ellipse', 'rect', 'tri'];
+        var list = ['path', 'ellipse', 'rect', 'tri', 'eraser'];
         var isCreator = list.indexOf(Paint.mode) > -1;
         if (currentShape && currentShape.parentNode && isCreator) {
             PaintAction.removeShape(null);
@@ -266,6 +266,18 @@ export default class PaintAction {
         // outlines and unions them instead), so there is no
         // join-preview here anymore.
         currentShape = SVGTools.addPolyline(gn('layer1'), Paint.initialPoint.x, Paint.initialPoint.y);
+    }
+
+    static eraserMouseDown () {
+        // The eraser stroke is only a preview: it lives in the drag
+        // layer at the eraser's width and never becomes part of the
+        // picture. On release it is subtracted from the ink shapes
+        // it crossed (Ink.eraseStroke).
+        currentShape = SVGTools.addPolyline(gn('draglayer'), Paint.initialPoint.x, Paint.initialPoint.y);
+        currentShape.setAttribute('fill', 'none');
+        currentShape.setAttribute('stroke', '#888888');
+        currentShape.setAttribute('stroke-width', Ink.eraserWidth);
+        currentShape.setAttribute('opacity', 0.45);
     }
 
     static selectTarget () {
@@ -698,6 +710,14 @@ export default class PaintAction {
                 PaintUndo.record();
             }
         }
+    }
+
+    static eraserMouseUp () {
+        if (Ink.eraseStroke(currentShape)) {
+            PaintUndo.record();
+        }
+        currentShape = undefined;
+        target = undefined;
     }
 
     static selectMouseUp (evt) {
@@ -1168,6 +1188,7 @@ let cmdForMouseDown = {
     'tri': PaintAction.triMouseDown,
     'rect': PaintAction.rectMouseDown,
     'path': PaintAction.pathMouseDown,
+    'eraser': PaintAction.eraserMouseDown,
     'ellipse': PaintAction.ellipseMouseDown,
     'grab': PaintAction.grabMouseDown,
     'paintbucket': PaintAction.fingerDown,
@@ -1182,6 +1203,7 @@ let cmdForMouseMove = {
     'tri': PaintAction.triMouseMove,
     'rect': PaintAction.rectMouseMove,
     'path': PaintAction.pathMouseMove,
+    'eraser': PaintAction.pathMouseMove,
     'ellipse': PaintAction.ellipseMouseMove,
     'grab': PaintAction.grabMouseMove,
     'paintbucket': PaintAction.paintBucketMouseMove,
@@ -1196,6 +1218,7 @@ let cmdForMouseUp = {
     'tri': PaintAction.triMouseUp,
     'rect': PaintAction.rectMouseUp,
     'path': PaintAction.pathMouseUp,
+    'eraser': PaintAction.eraserMouseUp,
     'ellipse': PaintAction.ellipseMouseUp,
     'grab': PaintAction.grabMouseUp,
     'paintbucket': PaintAction.paintBucketMouseUp,
@@ -1210,6 +1233,7 @@ let cmdForClick = {
     'tri': PaintAction.triClick,
     'rect': PaintAction.rectClick,
     'path': PaintAction.pathClick,
+    'eraser': PaintAction.ignoreEvt,
     'ellipse': PaintAction.ellipseClick,
     'grab': PaintAction.ignoreEvt,
     'paintbucket': PaintAction.paintBucketClick,

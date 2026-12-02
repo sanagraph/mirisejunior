@@ -36,6 +36,13 @@ const unit = (a) => {
 };
 
 export default class Ink {
+    /* Eraser stroke width (workspace units), the value the
+       prototype was tested with. It does not follow the pen size
+       selector: an eraser should stay chunky. */
+    static get eraserWidth () {
+        return 16;
+    }
+
     /* ---------------- Clipper helpers (from the prototype) ---------------- */
 
     static bool (op, a, b) {
@@ -305,20 +312,108 @@ export default class Ink {
         if (!p0 || !color || !(width > 0)) {
             return null;
         }
-        const r = width / 2;
-        const seg = 20;
-        const disc = [];
-        for (let k = 0; k < seg; k++) {
-            const a = (k / seg) * Math.PI * 2;
-            disc.push(new C.IntPoint(
-                Math.round((p0.x + r * Math.cos(a)) * S),
-                Math.round((p0.y + r * Math.sin(a)) * S)));
-        }
-        const poly = Ink.tidy([disc]);
+        const poly = Ink.disc(p0.x, p0.y, width / 2);
         if (!poly.length) {
             return null;
         }
         return Ink.commit(poly, color);
+    }
+
+    /* A disc as one tidy polygon set, centred at (cx, cy). */
+    static disc (cx, cy, r) {
+        const seg = 20;
+        const pts = [];
+        for (let k = 0; k < seg; k++) {
+            const a = (k / seg) * Math.PI * 2;
+            pts.push(new C.IntPoint(
+                Math.round((cx + r * Math.cos(a)) * S),
+                Math.round((cy + r * Math.sin(a)) * S)));
+        }
+        return Ink.tidy([pts]);
+    }
+
+    /* ---------------- eraser ---------------- */
+
+    /* The separate pieces of a boolean result tree: each top-level
+       node is one island (its contour plus its holes); islands
+       nested inside a hole come out as their own pieces too.
+       Slivers of 0.5 square units or less are dropped. */
+    static islands (t) {
+        const out = [];
+        const walk = (n) => {
+            n.Childs().forEach((k) => {
+                const g = [k.Contour()];
+                k.Childs().forEach((h) => {
+                    g.push(h.Contour());
+                    walk(h);
+                });
+                out.push(g);
+            });
+        };
+        walk(t);
+        return out.map((g) => Ink.tidy(g)).filter((g) => g.length && (Ink.area(g) > 0.5));
+    }
+
+    /* Erase with the stroke drawn as a preview polyline (shape is
+       always removed). The stroke - a disc for a tap - is
+       subtracted from the ink lines and fills that are direct
+       children of layer1; a shape cut in two becomes two elements
+       in its place. Nothing else is touched: not the background,
+       not fixed artwork, not grouped shapes, not legacy stroked
+       lines. Returns true when at least one shape changed. */
+    static eraseStroke (shape) {
+        if (!shape) {
+            return false;
+        }
+        const list = shape.points;
+        const width = parseFloat(shape.getAttribute('stroke-width')) || Ink.eraserWidth;
+        const pts = [];
+        if (list) {
+            for (let i = 0; i < list.numberOfItems; i++) {
+                const p = list.getItem(i);
+                pts.push({x: p.x, y: p.y});
+            }
+        }
+        if (shape.parentNode) {
+            shape.parentNode.removeChild(shape);
+        }
+        if (!pts.length) {
+            return false;
+        }
+        const poly = (pts.length < 2) ?
+            Ink.disc(pts[0].x, pts[0].y, width / 2) :
+            Ink.outline(Ink.fitLight(pts, 1, 1), width);
+        if (!poly.length) {
+            return false;
+        }
+        const layer = gn('layer1');
+        const kids = [];
+        for (let i = 0; i < layer.childNodes.length; i++) {
+            kids.push(layer.childNodes[i]);
+        }
+        let changed = false;
+        kids.forEach((el) => {
+            const kind = el.getAttribute && el.getAttribute('data-ink');
+            if ((kind != 'line') && (kind != 'fill')) {
+                return;
+            }
+            const ep = Ink.polygonsOf(el);
+            if (!ep || !Ink.hits(ep, poly)) {
+                return;
+            }
+            const fill = el.getAttribute('fill');
+            Ink.islands(Ink.tree(CT.ctDifference, ep, poly)).forEach((g) => {
+                const p = document.createElementNS(SVGNS, 'path');
+                p.setAttribute('d', Ink.dAttr(g));
+                p.setAttribute('fill', fill);
+                p.setAttribute('data-ink', kind);
+                p.setAttribute('id', getIdFor('path'));
+                layer.insertBefore(p, el);
+            });
+            layer.removeChild(el);
+            changed = true;
+        });
+        return changed;
     }
 
     /* Union a finished polygon with the same-colour ink lines it

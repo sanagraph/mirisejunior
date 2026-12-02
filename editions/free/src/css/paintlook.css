@@ -311,10 +311,11 @@ spriteform.off {visibility: hidden; };
 
 *.paintpalette.short#edittools {
     top: ${css_vh(19.4)};
+    height: ${css_vh(25.5)};
 }
 
 *.paintpalette.short#filltools {
-    top: ${css_vh(38.7)};
+    top: ${css_vh(47.5)};
 }
 
 *.paintpalette.medium {
@@ -427,6 +428,14 @@ spriteform.off {visibility: hidden; };
 }
 *.tool.scissors.on {
     background: url('../assets/paint/scissorsOn.svg') no-repeat center top;
+    background-size: 100%;
+}
+*.tool.eraser.off {
+    background: url('../assets/paint/eraserOff.svg') no-repeat center top;
+    background-size: 100%;
+}
+*.tool.eraser.on {
+    background: url('../assets/paint/eraserOn.svg') no-repeat center top;
     background-size: 100%;
 }
 *.tool.camera.off {

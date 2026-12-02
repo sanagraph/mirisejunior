@@ -789,7 +789,7 @@ export default class Paint {
     static rightPalette (div) {
         var rightpal = newHTML('div', 'side', div);
         Paint.addSidePalette(rightpal, 'selectortools', ['select', 'rotate']);
-        Paint.addSidePalette(rightpal, 'edittools', ['stamper', 'scissors']);
+        Paint.addSidePalette(rightpal, 'edittools', ['stamper', 'scissors', 'eraser']);
         Paint.addSidePalette(rightpal, 'filltools',
             (OS.camera == '1' && Camera.available) ? ['camera', 'paintbucket'] : ['paintbucket']);
     }
