@@ -11,6 +11,10 @@ let width = 482;
 let height = 362;
 let size = 24;
 let hidden = true;
+// Mirise Junior: in relative mode the numbering counts cells from
+// the active sprite (its cell is 0, no signs, both directions).
+let relative = false;
+let lastRelCell = '';
 
 export default class Grid {
     static get size () {
@@ -19,6 +23,86 @@ export default class Grid {
 
     static get hidden () {
         return hidden;
+    }
+
+    static get relative () {
+        return relative;
+    }
+
+    // The grid button cycles: show absolute -> show relative -> hide.
+    static cycle () {
+        if (hidden) {
+            relative = false;
+            Grid.hide(false);
+            Grid.renumber();
+        } else if (!relative) {
+            relative = true;
+            Grid.renumber();
+            Grid.updateCursor();
+        } else {
+            relative = false;
+            Grid.renumber();
+            Grid.hide(true);
+        }
+    }
+
+    // The active sprite's cell: x is 0-based from the left (0..19),
+    // y is 0-based from the bottom (0..14). Null without a sprite.
+    static spriteCell () {
+        if (!ScratchJr.stage.currentPage || !ScratchJr.getSprite()) {
+            return null;
+        }
+        var spr = gn(ScratchJr.stage.currentPage.currentSpriteName);
+        if (!spr || !spr.owner) {
+            return null;
+        }
+        var obj = spr.owner;
+        var numX = Math.round((obj.xcoor + (size / 2)) / size);
+        var numY = Math.round((obj.ycoor - (size / 2)) / size);
+        return {
+            x: Math.max(0, Math.min(19, numX - 1)),
+            y: Math.max(0, Math.min(14, 14 - numY))
+        };
+    }
+
+    // Rewrite the row and column numbers for the current mode.
+    static renumber () {
+        var cell = relative ? Grid.spriteCell() : null;
+        var row = gn('rownum');
+        if (row) {
+            var i = 0;
+            for (var ri = 0; ri < row.childElementCount; ri++) {
+                var rdiv = row.childNodes[ri];
+                if (rdiv.getAttribute('class') === 'circle') {
+                    continue; // the x cursor lives in the row too
+                }
+                var p = rdiv.childNodes[0];
+                if (p) {
+                    p.textContent = Localization.localize('GRID_NUMBER', {
+                        N: cell ? Math.abs(i - cell.x) : (i + 1)
+                    });
+                }
+                i++;
+            }
+        }
+        var col = gn('colnum');
+        if (col) {
+            var j = 0;
+            for (var cj = 0; cj < col.childElementCount; cj++) {
+                var cdiv = col.childNodes[cj];
+                if (cdiv.getAttribute('class') === 'circle') {
+                    continue; // the y cursor lives in the column too
+                }
+                var py = cdiv.childNodes[0];
+                if (py) {
+                    py.textContent = Localization.localize('GRID_NUMBER', {
+                        N: cell ? Math.abs(j - cell.y) : (j + 1)
+                    });
+                }
+                j++;
+            }
+        }
+        lastRelCell = cell ? (cell.x + ',' + cell.y) : '';
     }
 
     static init (div) {
@@ -224,6 +308,22 @@ export default class Grid {
         gn('ycursor').style.visibility = 'visible';
         gn('circlenum').style.visibility = 'visible';
         Grid.setCursorsValues(dx, dy);
+        if (relative) {
+            // The numbering follows the sprite, and the cursors sit
+            // on the origin, so they read 0.
+            var cell = Grid.spriteCell();
+            var key = cell ? (cell.x + ',' + cell.y) : '';
+            if (key !== lastRelCell) {
+                Grid.renumber();
+            }
+            var zero = Localization.localize('GRID_NUMBER', {N: 0});
+            if (gn('xcursor').childNodes[0]) {
+                gn('xcursor').childNodes[0].textContent = zero;
+            }
+            if (gn('ycursor').childNodes[0]) {
+                gn('ycursor').childNodes[0].textContent = zero;
+            }
+        }
     }
 
     static setCursorsValues (dx, dy) {

@@ -761,7 +761,10 @@ export default class UI {
 
     static switchGrid () {
         ScratchAudio.sndFX('tap.wav');
-        UI.setShowGrid(Grid.hidden);
+        // Mirise Junior: the button cycles absolute -> relative
+        // (sprite is 0, no signs) -> hidden, see Grid.cycle.
+        Grid.cycle();
+        gn('grid').className = Grid.hidden ? 'gridToggle off' : 'gridToggle on';
         OS.analyticsEvent('editor', Grid.hidden ? 'hide_grid' : 'show_grid');
     }
 
