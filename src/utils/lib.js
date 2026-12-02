@@ -246,14 +246,25 @@ export function setCanvasSizeScaledToWindowDocumentHeight (c, w, h) {
     c.style.zoom = scaleMultiplier / multiplier;
 }
 
-export function localx (el, gx) {
-    var lx = gx;
-    while (el && el.offsetTop != undefined) {
-        lx -= el.offsetLeft + el.clientLeft +
-            (new WebKitCSSMatrix(window.getComputedStyle(el).webkitTransform)).m41;
-        el = el.parentNode;
+/* The accumulated on-screen scale of an element: its rendered
+   width over its layout width. 1 unless the element or an ancestor
+   carries a CSS scale (Mirise Junior: the scripts pane zoom). */
+export function elementScale (el) {
+    if (!el || !el.offsetWidth) {
+        return 1;
     }
-    return lx;
+    var s = el.getBoundingClientRect().width / el.offsetWidth;
+    return (s > 0) ? s : 1;
+}
+
+/* Global (client) point -> the element's local coordinates, from
+   its rendered geometry, so the result stays correct when the
+   element or an ancestor is scaled. At scale 1 this matches the
+   offset-walk it replaces. */
+export function localx (el, gx) {
+    var rect = el.getBoundingClientRect();
+    var sx = elementScale(el);
+    return (gx - rect.left - (el.clientLeft * sx)) / sx;
 }
 
 export function globalx (el) {
@@ -271,12 +282,12 @@ export function globalx (el) {
 }
 
 export function localy (el, gy) {
-    var ly = gy;
-    while (el && el.offsetTop != undefined) {
-        ly -= el.offsetTop + el.clientTop + (new WebKitCSSMatrix(window.getComputedStyle(el).webkitTransform)).m42;
-        el = el.parentNode;
+    var rect = el.getBoundingClientRect();
+    var sy = el.offsetHeight ? (rect.height / el.offsetHeight) : 1;
+    if (!(sy > 0)) {
+        sy = 1;
     }
-    return ly;
+    return (gy - rect.top - (el.clientTop * sy)) / sy;
 }
 
 export function globaly (el) {

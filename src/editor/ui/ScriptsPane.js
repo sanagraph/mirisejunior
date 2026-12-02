@@ -9,7 +9,7 @@ import Scroll from './Scroll';
 import Menu from '../blocks/Menu';
 import ScratchAudio from '../../utils/ScratchAudio';
 import MultiTouch from './MultiTouch';
-import {gn, localx, localy, newHTML, isTablet,
+import {gn, localx, localy, newHTML, isTablet, elementScale,
     globalx, globaly, setCanvasSize, getDocumentHeight, frame} from '../../utils/lib';
 
 let scroll = undefined;
@@ -100,8 +100,14 @@ export default class ScriptsPane {
             x: localx(thumbnail.parentNode, x),
             y: localy(thumbnail.parentNode, y)
         };
-        var mx = (ctx ? ctx.mousex : Events.dragmousex) - globalx(Events.dragDiv) - lpt.x + thumbnail.left;
-        var my = (ctx ? ctx.mousey : Events.dragmousey) - globaly(Events.dragDiv) - lpt.y + thumbnail.top;
+        // The grab offset (pointer minus block origin) is in the
+        // pane's local units; on screen it is multiplied by the
+        // pane's zoom, so scale it before mixing it with the
+        // pointer's client coordinates. At zoom 1 this is the
+        // original formula.
+        var zs = elementScale(thumbnail.parentNode);
+        var mx = (ctx ? ctx.mousex : Events.dragmousex) - globalx(Events.dragDiv) - ((lpt.x - thumbnail.left) * zs);
+        var my = (ctx ? ctx.mousey : Events.dragmousey) - globaly(Events.dragDiv) - ((lpt.y - thumbnail.top) * zs);
         var mtx = new WebKitCSSMatrix(window.getComputedStyle(thumbnail).webkitTransform);
         my -= sy;
         mx -= sx;
