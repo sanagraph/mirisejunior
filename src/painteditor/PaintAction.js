@@ -687,19 +687,15 @@ export default class PaintAction {
                 }
             }
         } else {
-            // A tap (no drag) on empty canvas leaves a dot of the
-            // pen's width, so even the smallest tap makes a mark.
-            // A tap on an existing shape keeps the old behaviour:
-            // the shape is left for the click handler to recolour.
-            var who = Ghost.findWho(evt);
-            if (!who || (who == currentShape) || (who.getAttribute('fixed') == 'yes')) {
-                var dot = Ink.tapDot(currentShape);
-                currentShape = dot ? dot : undefined;
-                if (dot) {
-                    PaintUndo.record();
-                }
-            } else {
-                PaintAction.removeShape(evt);
+            // A tap (no drag) leaves a dot of the pen's width
+            // wherever it lands, so even the smallest tap makes a
+            // mark. It never recolours the shape underneath: that
+            // upstream behaviour was removed by request, because it
+            // changed colours children had already drawn.
+            var dot = Ink.tapDot(currentShape);
+            currentShape = dot ? dot : undefined;
+            if (dot) {
+                PaintUndo.record();
             }
         }
     }
@@ -787,15 +783,6 @@ export default class PaintAction {
 
     static setStrokeSizeAndColor () {
         if (!currentShape) {
-            return;
-        }
-        if (currentShape.getAttribute('data-ink')) {
-            // Ink shapes have no stroke to recolour: a pen tap
-            // changes their fill. Their width is fixed at draw time.
-            if (currentShape.getAttribute('fill') != Paint.fillcolor) {
-                currentShape.setAttribute('fill', Paint.fillcolor);
-                PaintUndo.record();
-            }
             return;
         }
         if ((currentShape.getAttribute('stroke') == Paint.fillcolor)
@@ -1030,14 +1017,10 @@ export default class PaintAction {
         PaintUndo.record();
     }
 
-    static pathClick (evt) {
-        currentShape = Ghost.findWho(evt);
-        if (!currentShape) {
-            return;
-        }
-        if (currentShape.getAttribute('fixed') != 'yes') {
-            PaintAction.setStrokeSizeAndColor();
-        }
+    static pathClick () {
+        // Deliberately empty: a freehand tap makes a dot in
+        // pathMouseUp and never recolours the shape it lands on
+        // (the upstream recolour-on-tap was removed by request).
     }
 
     static triClick (evt) {
