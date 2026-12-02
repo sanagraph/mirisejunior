@@ -35,6 +35,7 @@ export default class Grid {
             relative = false;
             Grid.hide(false);
             Grid.renumber();
+            Grid.updateCursor();
         } else if (!relative) {
             relative = true;
             Grid.renumber();
@@ -308,20 +309,29 @@ export default class Grid {
         gn('ycursor').style.visibility = 'visible';
         gn('circlenum').style.visibility = 'visible';
         Grid.setCursorsValues(dx, dy);
+        // Write the cursor numbers from the mode directly.
+        // setCursorsValues skips its own write when the circle has
+        // not moved (its y guard compares against the circle's own
+        // offset), so after a mode switch the other mode's number
+        // would stay on the y cursor until the sprite moves.
+        var numX = Math.round(dx / size);
+        var numY = Math.round(dy / size);
+        if (gn('xcursor').childNodes[0]) {
+            gn('xcursor').childNodes[0].textContent = Localization.localize('GRID_NUMBER', {
+                N: relative ? 0 : numX
+            });
+        }
+        if (gn('ycursor').childNodes[0]) {
+            gn('ycursor').childNodes[0].textContent = Localization.localize('GRID_NUMBER', {
+                N: relative ? 0 : (15 - numY)
+            });
+        }
         if (relative) {
-            // The numbering follows the sprite, and the cursors sit
-            // on the origin, so they read 0.
+            // The numbering follows the sprite.
             var cell = Grid.spriteCell();
             var key = cell ? (cell.x + ',' + cell.y) : '';
             if (key !== lastRelCell) {
                 Grid.renumber();
-            }
-            var zero = Localization.localize('GRID_NUMBER', {N: 0});
-            if (gn('xcursor').childNodes[0]) {
-                gn('xcursor').childNodes[0].textContent = zero;
-            }
-            if (gn('ycursor').childNodes[0]) {
-                gn('ycursor').childNodes[0].textContent = zero;
             }
         }
     }
