@@ -75,6 +75,44 @@ export default class Ink {
             Ink.bool(CT.ctIntersection, a, b).length > 0;
     }
 
+    static tree (op, a, b) {
+        const c = new C.Clipper();
+        const t = new C.PolyTree();
+        c.AddPaths(a, C.PolyType.ptSubject, true);
+        if (b && b.length) {
+            c.AddPaths(b, C.PolyType.ptClip, true);
+        }
+        c.Execute(op, t, NZ, NZ);
+        return t;
+    }
+
+    static area (p) {
+        return Math.abs(p.reduce((s, q) => s + C.Clipper.Area(q), 0)) / S / S;
+    }
+
+    /* Is the integer point v inside the polygon list? A point on the
+       boundary counts as inside; holes toggle, as Clipper reports
+       each contour separately. */
+    static inside (p, v) {
+        let n = 0;
+        for (const q of p) {
+            const r = C.Clipper.PointInPolygon(v, q);
+            if (r < 0) {
+                return true;
+            }
+            n += r;
+        }
+        return n % 2 === 1;
+    }
+
+    static grow (p, d) {
+        const o = new C.ClipperOffset(2, 5);
+        const r = new C.Paths();
+        o.AddPaths(p, C.JoinType.jtRound, C.EndType.etClosedPolygon);
+        o.Execute(r, d * S);
+        return r;
+    }
+
     static outline (line, w) {
         const o = new C.ClipperOffset(2, 5);
         const r = new C.Paths();
@@ -327,5 +365,102 @@ export default class Ink {
         path.setAttribute('id', getIdFor('path'));
         layer.appendChild(path);
         return path;
+    }
+
+    /* ---------------- hole fill (the paint bucket on empty space) ---------------- */
+
+    /* Fill the smallest area enclosed by ink lines around the tap
+       point pt (layer1 coordinates) with the given colour, as a
+       data-ink="fill" path widened a little (0.4) so its rim tucks
+       under the lines. The fill is placed above anything that
+       already surrounds the hole completely and below the inner
+       artwork, so details drawn inside stay visible. When the hole
+       is already filled, that fill is recoloured instead. Returns
+       true when the tap was handled; false means the caller should
+       fall back to the ordinary bucket behaviour. Ported from the
+       prototype's fillOn. */
+    static bucketFill (pt, color) {
+        const layer = gn('layer1');
+        const v = new C.IntPoint(Math.round(pt.x * S), Math.round(pt.y * S));
+        const items = [];
+        for (let i = 0; i < layer.childElementCount; i++) {
+            const el = layer.childNodes[i];
+            const kind = el.getAttribute('data-ink');
+            if (kind != 'line' && kind != 'fill') {
+                continue;
+            }
+            const p = Ink.polygonsOf(el);
+            if (p) {
+                items.push({el: el, kind: kind, p: p});
+            }
+        }
+        const lines = items.filter(s => s.kind == 'line');
+        for (let i = 0; i < lines.length; i++) {
+            if (Ink.inside(lines[i].p, v)) {
+                return false; // the tap is on a line, not in a hole
+            }
+        }
+        const inkP = [];
+        lines.forEach(s => {
+            for (let i = 0; i < s.p.length; i++) {
+                inkP.push(s.p[i]);
+            }
+        });
+        let hole = null;
+        if (inkP.length) {
+            const walk = (n) => {
+                for (const k of n.Childs()) {
+                    if (k.IsHole() && C.Clipper.PointInPolygon(v, k.Contour()) !== 0) {
+                        const h = [k.Contour().slice().reverse()];
+                        if (!hole || Ink.area(h) < Ink.area(hole)) {
+                            hole = h;
+                        }
+                    }
+                    walk(k);
+                }
+            };
+            walk(Ink.tree(CT.ctUnion, inkP));
+        }
+        if (!hole) {
+            return false;
+        }
+        const p = Ink.tidy(Ink.grow(hole, 0.4));
+        if (!p.length) {
+            return false;
+        }
+        let topFill = null;
+        items.forEach(s => {
+            if (s.kind == 'fill' && Ink.inside(s.p, v)) {
+                topFill = s;
+            }
+        });
+        if (topFill && Math.abs(Ink.area(topFill.p) - Ink.area(p)) < Ink.area(p) * 0.05) {
+            topFill.el.setAttribute('fill', color); // same hole: recolour
+            return true;
+        }
+        let at = 0;
+        items.forEach((s, i) => {
+            if (s.kind == 'fill' &&
+                Ink.area(Ink.bool(CT.ctDifference, hole, s.p)) < Ink.area(hole) * 0.02) {
+                at = i + 1; // above fills that surround the hole completely
+            }
+        });
+        if (!at) {
+            at = items.findIndex(s => Ink.hits(s.p, p));
+            if (at < 0) {
+                at = items.length;
+            }
+        }
+        const path = document.createElementNS(SVGNS, 'path');
+        path.setAttribute('d', Ink.dAttr(p));
+        path.setAttribute('fill', color);
+        path.setAttribute('data-ink', 'fill');
+        path.setAttribute('id', getIdFor('path'));
+        if (at >= items.length) {
+            layer.appendChild(path);
+        } else {
+            layer.insertBefore(path, items[at].el);
+        }
+        return true;
     }
 }

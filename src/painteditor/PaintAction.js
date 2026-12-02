@@ -818,6 +818,16 @@ export default class PaintAction {
 
     static paintBucketMouseUp (evt) {
         PaintAction.fingerUp(evt);
+        // Ink hole fill: a bucket tap that is not on a shape tries
+        // to fill the area enclosed by ink lines (see Ink.bucketFill).
+        // Anything else keeps the ordinary bucket behaviour.
+        if (!currentShape || (currentShape.id == 'staticbkg')) {
+            if (Ink.bucketFill(PaintAction.getScreenPt(evt), Paint.fillcolor)) {
+                ScratchAudio.sndFX('splash.wav');
+                PaintUndo.record();
+                return;
+            }
+        }
         if (!currentShape) {
             return;
         }
