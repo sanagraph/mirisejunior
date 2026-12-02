@@ -298,7 +298,11 @@
     function setEnabled(on) {
         enabled = on;
         try { localStorage.setItem(STORE_KEY, on ? '1' : '0'); } catch (e) { /* ignore */ }
-        if (on && document.body) { buildPanel(); }
+        // Idempotent: enabling when already on (auto-enabled at
+        // load, then on() called again) must not stack a second
+        // panel - the orphan would survive off() and keep covering
+        // the top-left corner of the app.
+        if (on && document.body && !panel) { buildPanel(); }
         if (!on) { removePanel(); }
     }
 

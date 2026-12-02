@@ -172,7 +172,9 @@ div.frame {
 .startcode {
     position: absolute;
     top: 65%;
-    left: 24%;
+    /* Mirise Junior: centred - the help button that used to sit
+       beside it (at 59%) is gone, so (100% - 17%) / 2 = 41.5%. */
+    left: 41.5%;
     margin: 0px;
     width: 17%;
     height: 22%;
