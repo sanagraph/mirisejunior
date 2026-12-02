@@ -419,8 +419,11 @@ export default class ScriptsPane {
             return;
         }
         Events.dragged = true;
-        var dx = pt.x - Events.dragmousex;
-        var dy = pt.y - Events.dragmousey;
+        // Client deltas become pane-local deltas: divide by the
+        // pane zoom so the content tracks the finger at any scale.
+        var zs = elementScale(gn('scriptscontainer'));
+        var dx = (pt.x - Events.dragmousex) / zs;
+        var dy = (pt.y - Events.dragmousey) / zs;
         Events.dragmousex = pt.x;
         Events.dragmousey = pt.y;
         Events.move3D(ScratchJr.getActiveScript(), dx, dy);

@@ -25,14 +25,25 @@
  * from that block in place (head tap drops the whole stack); tapping
  * a block of another strip attaches the held stack right after it;
  * tapping empty space near a seam attaches the held stack there.
+ *
+ * Stage 4: two fingers on empty pane space pinch-zoom the pane
+ * (ScriptsZoom), Antmarch's rule - a finger on a block is always a
+ * block drag, and while a stack is held the second finger belongs
+ * to stage 3, never to the pinch. Both pinch fingers are inert for
+ * dragging until they lift; when one lifts, the other stays inert
+ * too (the pane's one-finger pan is the legacy background drag,
+ * which the pinch cancels when it starts).
  */
 
 import ScratchJr from '../ScratchJr';
 import ScriptsPane from './ScriptsPane';
+import ScriptsZoom from './ScriptsZoom';
 import Events from '../../utils/Events';
 import {gn, localx, localy, scaleMultiplier, hit3DRect} from '../../utils/lib';
 
 const contexts = new Map(); // pointerId -> drag context
+const panePointers = new Map(); // pointerId -> {x, y}: touches down in the pane
+let pinch = null; // {pointers: Map, startDist, startZ} while pinching
 let installed = false;
 
 function firstPicked () {
@@ -63,6 +74,29 @@ function ghostHit (x, y) {
             if (list[i].div && rectHit(list[i].div, x, y)) {
                 return {ctx: picked[c], block: list[i], index: i};
             }
+        }
+    }
+    return null;
+}
+
+// The topmost strip div at this pointer, or null when the pointer
+// is on empty pane space (or outside the active script).
+function blockHit (e) {
+    var scEl = ScratchJr.getActiveScript();
+    if (!scEl || !scEl.owner || !e.target || !scEl.contains(e.target)) {
+        return null;
+    }
+    var pt = {
+        x: localx(scEl, e.clientX),
+        y: localy(scEl, e.clientY)
+    };
+    for (var i = scEl.childElementCount - 1; i > -1; i--) {
+        var ths = scEl.childNodes[i];
+        if (!ths.owner || ths.owner.isCaret) {
+            continue;
+        }
+        if (hit3DRect(ths, pt)) {
+            return ths;
         }
     }
     return null;
@@ -115,7 +149,44 @@ export default class MultiTouch {
         if (ScratchJr.onHold) {
             return;
         }
+        var container = gn('scriptscontainer');
+        if (container && e.target && container.contains(e.target)) {
+            panePointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+        }
+        if (pinch) {
+            // A third finger during a pinch does nothing.
+            e.preventDefault();
+            return;
+        }
         var held = firstPicked();
+        if (!held && panePointers.size === 2) {
+            // Pinch-zoom (stage 4) starts only when BOTH fingers
+            // are on empty pane space, Antmarch's rule: a finger on
+            // a block is a block drag (two of those are stage 2's
+            // simultaneous drags), and during a held drag the
+            // second finger belongs to stage 3. The first finger
+            // has no context when it is on empty space; the legacy
+            // background pan it may have started is stopped, and
+            // both fingers stay inert for dragging until they lift.
+            var otherId = null;
+            for (const id of panePointers.keys()) {
+                if (id !== e.pointerId) {
+                    otherId = id;
+                }
+            }
+            if (!contexts.has(otherId) && !blockHit(e)) {
+                Events.clearEvents();
+                var a = panePointers.get(otherId);
+                var b = panePointers.get(e.pointerId);
+                pinch = {
+                    pointers: new Map([[otherId, a], [e.pointerId, b]]),
+                    startDist: Math.max(24, Math.hypot(a.x - b.x, a.y - b.y)),
+                    startZ: ScriptsZoom.scale()
+                };
+                e.preventDefault();
+                return;
+            }
+        }
         if (held) {
             // A press on a held stack: split / tap-detach candidate.
             var g = ghostHit(e.clientX, e.clientY);
@@ -153,18 +224,8 @@ export default class MultiTouch {
         }
         ScratchJr.clearSelection();
         ScratchJr.unfocus(e);
-        var pt = {
-            x: localx(scEl, e.clientX),
-            y: localy(scEl, e.clientY)
-        };
-        for (var i = scEl.childElementCount - 1; i > -1; i--) {
-            var ths = scEl.childNodes[i];
-            if (!ths.owner || ths.owner.isCaret) {
-                continue;
-            }
-            if (!hit3DRect(ths, pt)) {
-                continue;
-            }
+        var ths = blockHit(e);
+        if (ths) {
             contexts.set(e.pointerId, {
                 multiTouch: true,
                 pointerId: e.pointerId,
@@ -204,6 +265,17 @@ export default class MultiTouch {
     }
 
     static onMove (e) {
+        if (pinch && pinch.pointers.has(e.pointerId)) {
+            e.preventDefault();
+            var pt = pinch.pointers.get(e.pointerId);
+            pt.x = e.clientX;
+            pt.y = e.clientY;
+            var pts = [...pinch.pointers.values()];
+            var dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+            ScriptsZoom.apply(pinch.startZ * dist / pinch.startDist,
+                (pts[0].x + pts[1].x) / 2, (pts[0].y + pts[1].y) / 2);
+            return;
+        }
         var ctx = contexts.get(e.pointerId);
         if (!ctx) {
             return;
@@ -248,6 +320,14 @@ export default class MultiTouch {
     }
 
     static onUp (e) {
+        panePointers.delete(e.pointerId);
+        if (pinch && pinch.pointers.has(e.pointerId)) {
+            // The pinch ends; the remaining finger stays inert
+            // until it lifts (its drag context was cancelled when
+            // the pinch began).
+            pinch = null;
+            return;
+        }
         var ctx = contexts.get(e.pointerId);
         if (!ctx) {
             return;
