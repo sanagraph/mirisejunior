@@ -135,73 +135,44 @@ export default class Scroll {
     }
 
     bounceBack () {
+        // Mirise Junior: upstream animated the canvas back to an
+        // edge-aligned position after every pan, so the work area
+        // could never rest where the child left it - with a small
+        // script (canvas no bigger than the pane) every drag
+        // sprang straight back (teacher's report, 2026-12-03).
+        // The snap is gone; what remains is only the safety
+        // limit: the canvas may rest anywhere as long as at
+        // least a corner of it stays inside the pane, so the
+        // scripts can never be panned out of reach entirely.
         var owner = this;
         var p = this.contents; // scriptscontainer
         var bc = this.getContent(); // blockcanvas
+        var keep = 48;
         var valx = bc.left;
         var valy = bc.top;
         var h = p.offsetHeight;
         var w = p.offsetWidth;
-        var rect = {
-            x: valx,
-            y: valy,
-            width: bc.offsetWidth,
-            height: bc.offsetHeight
-        };
+        var minx = keep - bc.offsetWidth;
+        var maxx = w - keep;
+        var miny = keep - bc.offsetHeight;
+        var maxy = h - keep;
+        var cx = Math.max(minx, Math.min(maxx, valx));
+        var cy = Math.max(miny, Math.min(maxy, valy));
+        if ((cx == valx) && (cy == valy)) {
+            return;
+        }
         var transition = {
             duration: 0.5,
             transition: 'ease-out',
-            style: {},
+            style: {
+                left: cx + 'px',
+                top: cy + 'px'
+            },
             onComplete: function () {
                 owner.refresh();
             }
         };
-        switch (this.getAdjustment(rect)) {
-        case 'topright':
-            transition.style.left = (this.hasHorizontal ? (w - rect.width) : 0) + 'px';
-            transition.style.top = '0px';
-            CSSTransition3D(bc, transition);
-            break;
-        case 'bottomright':
-            transition.style.left = (this.hasHorizontal ? (w - rect.width) : 0) + 'px';
-            transition.style.top = (this.hasVertical ? h - rect.height : 0) + 'px';
-            CSSTransition3D(bc, transition);
-            break;
-        case 'topleft':
-            transition.style.top = '0px';
-            transition.style.left = '0px';
-            CSSTransition3D(bc, transition);
-            break;
-        case 'bottomleft':
-            transition.style.top = (this.hasVertical ? h - rect.height : 0) + 'px';
-            transition.style.left = '0px';
-            CSSTransition3D(bc, transition);
-            break;
-        case 'right':
-            transition.style.top = valy + 'px';
-            transition.style.left = (this.hasHorizontal ? (w - rect.width) : 0) + 'px';
-            CSSTransition3D(bc, transition);
-            break;
-        case 'left':
-            if (this.hasHorizontal) {
-                transition.style.top = valy + 'px';
-                transition.style.left = '0px';
-                CSSTransition3D(bc, transition);
-            }
-            break;
-        case 'down':
-            transition.style.top = (h - rect.height) + 'px';
-            transition.style.left = valx + 'px';
-            CSSTransition3D(bc, transition);
-            break;
-        case 'up':
-            if (this.hasVertical) {
-                transition.style.top = '0px';
-                transition.style.left = valx + 'px';
-                CSSTransition3D(bc, transition);
-            }
-            break;
-        }
+        CSSTransition3D(bc, transition);
     }
 
     /////////////////////////////////////////////////////////////
