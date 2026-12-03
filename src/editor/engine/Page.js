@@ -193,13 +193,16 @@ export default class Page {
         // Mirise Junior: an image that fails (or is already
         // broken) must still complete the wait - upstream only
         // listened for load, so one bad background image held
-        // the loading curtain up forever.
+        // the loading curtain up forever. An image that neither
+        // loads nor errors is covered by the watchdog.
         var finished = false;
+        var watchdog;
         var finish = function () {
             if (finished) {
                 return;
             }
             finished = true;
+            window.clearTimeout(watchdog);
             if (gn('backdrop').className == 'modal-backdrop fade in') {
                 Project.setProgress(Project.getMediaLoadRatio(70));
             }
@@ -207,6 +210,7 @@ export default class Page {
                 fcn();
             }
         };
+        watchdog = window.setTimeout(finish, 6000);
         if (!img.complete) {
             img.onload = finish;
             img.onerror = finish;

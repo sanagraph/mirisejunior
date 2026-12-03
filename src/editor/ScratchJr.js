@@ -448,6 +448,18 @@ export default class ScratchJr {
         ScratchJr.unfocus(e);
         ScratchJr.saveProject(e, ScratchJr.flippage);
         OS.analyticsEvent('editor', 'project_editor_close');
+        // Mirise Junior: if the save chain stalls (a save that
+        // never completes leaves prepareToSave waiting), the
+        // editor would sit on onHold forever and no button -
+        // including this one - would ever work again
+        // (teacher's report, 2026-12-03). Local saves take
+        // well under a second; if we are still here after 6,
+        // navigate anyway.
+        window.setTimeout(function () {
+            if (window.location.href.indexOf('editor.html') > -1) {
+                ScratchJr.switchPage();
+            }
+        }, 6000);
     }
 
     static flippage () {

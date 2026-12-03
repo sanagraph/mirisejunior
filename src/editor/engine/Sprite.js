@@ -77,6 +77,34 @@ export default class Sprite {
     getAsset (whenDone) {
         var md5 = this.md5;
         var spr = this;
+        // Mirise Junior: a broken asset must never stall the
+        // sprite. Upstream, if the media fetch never answered,
+        // setSVG threw (some browsers reject an empty document),
+        // or btoa choked on a non-Latin1 character in the SVG,
+        // the completion never fired - on project load the
+        // curtain/media count stuck, and on add the editor's
+        // onHold stuck, freezing everything (teacher's report,
+        // 2026-12-03). Finish once, with a blank placeholder if
+        // anything goes wrong or takes over 6 seconds; the
+        // sprite registers as an empty, deletable object.
+        var done = false;
+        var watchdog;
+        var finish = function (dataurl) {
+            if (done) {
+                return;
+            }
+            done = true;
+            window.clearTimeout(watchdog);
+            whenDone(dataurl);
+        };
+        var placeholder = function () {
+            var ph = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"></svg>';
+            try {
+                spr.setSVG(ph);
+            } catch (e) { /* keep whatever svg is there */ }
+            finish('data:image/svg+xml;base64,' + btoa(ph));
+        };
+        watchdog = window.setTimeout(placeholder, 6000);
         md5 = (MediaLib.keys[md5]) ? MediaLib.path + md5 : md5;
         if (md5.indexOf('/') > -1) {
             IO.requestFromServer(md5, doNext);
@@ -87,11 +115,20 @@ export default class Sprite {
             doNext(atob(base64));
         }
         function doNext (str) {
-            str = str.replace(/>\s*</g, '><');
-            spr.setSVG(str);
+            try {
+                str = str.replace(/>\s*</g, '><');
+                spr.setSVG(str);
+            } catch (e) {
+                placeholder();
+                return;
+            }
             IO.getImagesInSVG(str, function () {
-                var base64 = IO.getImageDataURL(spr.md5, btoa(str));
-                whenDone(base64);
+                try {
+                    var base64 = IO.getImageDataURL(spr.md5, btoa(str));
+                    finish(base64);
+                } catch (e) {
+                    placeholder();
+                }
             });
         }
     }
@@ -125,14 +162,20 @@ export default class Sprite {
         // finish - upstream only listened for load, and a sprite
         // that never displays never completes the project load,
         // leaving the loading curtain up over a dead editor.
+        // An image that neither loads nor errors (it happens
+        // with broken data in some browsers) is covered by the
+        // watchdog: show the sprite anyway after 6 seconds.
         var displayed = false;
+        var watchdog;
         var show = function () {
             if (displayed) {
                 return;
             }
             displayed = true;
+            window.clearTimeout(watchdog);
             sprite.displaySprite(fcn);
         };
+        watchdog = window.setTimeout(show, 6000);
         if (!img.complete) {
             img.onload = show;
             img.onerror = show;
