@@ -204,6 +204,20 @@
             fps: Math.round(fps),
             pointer: lastPointer,
             paint: paintMetrics(),
+            // Full-screen veils: if the screen ever sits gray and
+            // dead, the next snapshot names which cover is up
+            // (the load curtain, the record dialog's backdrop,
+            // or the paint frame) instead of guessing.
+            veil: (function () {
+                var bd = document.getElementById('backdrop');
+                var rd = document.getElementById('recorddialog');
+                var pf = document.getElementById('paintframe');
+                return {
+                    backdrop: bd ? bd.className + ' | ' + bd.style.display : null,
+                    record: rd ? rd.className : null,
+                    paintframe: pf ? pf.className : null
+                };
+            })(),
             logs: logs.slice(-8),
             touches: touches.slice(-30),
             shim: shimInfo()
