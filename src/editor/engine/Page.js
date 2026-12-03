@@ -145,6 +145,20 @@ export default class Page {
             doNext(atob(base64));
         }
         function doNext (str) {
+            // Mirise Junior: no data came back (the background's
+            // media is not in the store - drawn in another build
+            // or browser, or evicted). Upstream fed the empty
+            // string onward and the load never completed: the
+            // loading curtain stayed up forever over a dead
+            // editor (teacher's report, 2026-12-03; reproduced
+            // in mt-gray7-test case C). A missing background is
+            // just no background - complete the load.
+            if (!str) {
+                if (fcn) {
+                    fcn();
+                }
+                return;
+            }
             str = str.replace(/>\s*</g, '><');
             me.setSVG(str);
             IO.getImagesInSVG(str, function () {
@@ -176,22 +190,28 @@ export default class Page {
             height: '100%'
         });
         this.bkg.img = img;
-        if (!img.complete) {
-            img.onload = function () {
-                if (gn('backdrop').className == 'modal-backdrop fade in') {
-                    Project.setProgress(Project.getMediaLoadRatio(70));
-                }
-                if (fcn) {
-                    fcn();
-                }
-            };
-        } else {
+        // Mirise Junior: an image that fails (or is already
+        // broken) must still complete the wait - upstream only
+        // listened for load, so one bad background image held
+        // the loading curtain up forever.
+        var finished = false;
+        var finish = function () {
+            if (finished) {
+                return;
+            }
+            finished = true;
             if (gn('backdrop').className == 'modal-backdrop fade in') {
                 Project.setProgress(Project.getMediaLoadRatio(70));
             }
             if (fcn) {
                 fcn();
             }
+        };
+        if (!img.complete) {
+            img.onload = finish;
+            img.onerror = finish;
+        } else {
+            finish();
         }
     }
 

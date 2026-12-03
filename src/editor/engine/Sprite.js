@@ -121,12 +121,23 @@ export default class Sprite {
         });
         this.div.appendChild(img);
         var sprite = this;
-        if (!img.complete) {
-            img.onload = function () {
-                sprite.displaySprite(fcn);
-            };
-        } else {
+        // Mirise Junior: a costume image that fails must still
+        // finish - upstream only listened for load, and a sprite
+        // that never displays never completes the project load,
+        // leaving the loading curtain up over a dead editor.
+        var displayed = false;
+        var show = function () {
+            if (displayed) {
+                return;
+            }
+            displayed = true;
             sprite.displaySprite(fcn);
+        };
+        if (!img.complete) {
+            img.onload = show;
+            img.onerror = show;
+        } else {
+            show();
         }
     }
 
