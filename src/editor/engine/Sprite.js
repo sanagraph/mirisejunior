@@ -198,11 +198,20 @@ export default class Sprite {
     }
 
     doRender (whenDone) {
-        this.drawBorder(); // canvas draw border
-        this.render();
-        SVG2Canvas.drawInCanvas(this); // canvas draws mask for pixel detection
-        this.readOnly = SVG2Canvas.svgerror;
-        this.watermark = SVGTools.getWatermark(this.svg, '#B3B3B3'); // svg for watermark
+        // Mirise Junior: the render steps walk the costume's
+        // SVG node by node, and a broken costume can throw in
+        // there (seen 2026-12-03: an injected broken <image>
+        // made SVG2Canvas read .id of an XML node and throw).
+        // The completion must fire regardless - on project
+        // load it is what lets the media count reach zero and
+        // the loading curtain lift.
+        try {
+            this.drawBorder(); // canvas draw border
+            this.render();
+            SVG2Canvas.drawInCanvas(this); // canvas draws mask for pixel detection
+            this.readOnly = SVG2Canvas.svgerror;
+            this.watermark = SVGTools.getWatermark(this.svg, '#B3B3B3'); // svg for watermark
+        } catch (e) { /* broken costume: display without the extras */ }
         if (whenDone) {
             whenDone(this);
         }
