@@ -51,9 +51,10 @@ let mindist = 10;
 // shares pathMouseMove) starts recording far earlier than the
 // other tools. With the shared 10 a stroke drew nothing until
 // the finger had moved 10 units, and a shorter stroke collapsed
-// into the tap dot; 2 keeps a true tap (with a little jitter)
-// on the dot while making the dead zone imperceptible.
-let pathMindist = 2;
+// into the tap dot. 1 (the teacher asked for the minimum,
+// 2026-12-03): a tap with under a unit of jitter still lands on
+// the round dot, and anything longer is a real stroke.
+let pathMindist = 1;
 
 
 //Main Events
