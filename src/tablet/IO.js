@@ -132,6 +132,12 @@ export default class IO {
                     svgimg.onload = function () {
                         readToLad();
                     };
+                    // A failed inner image must not stall the load:
+                    // without this, mediaCount never reaches 0 and
+                    // the loading curtain stays up (grey, dead editor).
+                    svgimg.onerror = function () {
+                        readToLad();
+                    };
                 } else {
                     readToLad();
                 }
