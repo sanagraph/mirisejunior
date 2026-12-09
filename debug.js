@@ -25,6 +25,11 @@
 (function () {
     'use strict';
     var STORE_KEY = 'mirisejr.debug.enabled';
+    // The panel outlives screen changes (spa.js swaps the body around
+    // it and stops the timers each screen started), so it keeps the
+    // browser's own animation-frame functions.
+    var raf = window.requestAnimationFrame.bind(window);
+    var caf = window.cancelAnimationFrame.bind(window);
     var CORNER = 140; // px square at the bottom-right that counts clicks
     var NEED = 10; // clicks needed to toggle
     var MAX_GAP = 1500; // ms allowed between clicks
@@ -188,6 +193,12 @@
             } else {
                 out.build = 'none (old shim)';
             }
+            var spa = window.MiriseSPA;
+            if (spa) {
+                out.spa = {build: spa.info.build, page: spa.info.page, switches: spa.info.switches,
+                    generation: spa.generation(), lastSwitchMs: spa.info.lastSwitchMs,
+                    lastError: spa.info.lastError};
+            }
             out.historyLength = history.length;
             out.historyState = history.state && history.state.mirise ? 'sentinel' : String(history.state);
             out.lastUnload = sessionStorage.getItem('mirise.lastUnload') || null;
@@ -262,9 +273,9 @@
                 last = now;
                 refresh();
             }
-            rafId = requestAnimationFrame(tick);
+            rafId = raf(tick);
         }
-        rafId = requestAnimationFrame(tick);
+        rafId = raf(tick);
     }
 
     function buildPanel() {
@@ -305,7 +316,7 @@
     }
 
     function removePanel() {
-        if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+        if (rafId) { caf(rafId); rafId = null; }
         if (panel) { panel.remove(); panel = null; els = {}; }
     }
 
