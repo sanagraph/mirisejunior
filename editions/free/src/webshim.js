@@ -290,20 +290,48 @@
     var mediaDB = null;
     var files = loadJSON(FILES_KEY, {});
 
+    // Write-ahead journal. An IndexedDB write commits some time after
+    // it is issued, while the project row (localStorage) is written at
+    // once. When the app is closed mid-save - Android's back gesture
+    // used to close the home screen app, and leaving the paint editor
+    // saves the drawing - the project could be stored pointing at a
+    // drawing whose IndexedDB write never landed: a character with no
+    // image ("error picture", teacher's report 2026-12-09). Every
+    // media write is therefore copied synchronously into localStorage
+    // first and dropped from there once IndexedDB has committed it;
+    // mediaReady replays whatever is still in the journal.
+    var JOURNAL_KEY = 'mirisejr.webmedia.journal';
+    function journalSet (name, value) {
+        try {
+            var j = loadJSON(JOURNAL_KEY, {});
+            j[name] = value;
+            localStorage.setItem(JOURNAL_KEY, JSON.stringify(j));
+        } catch (e) { /* full: IndexedDB alone, as before */ }
+    }
+    function journalDrop (name, value) {
+        try {
+            var j = loadJSON(JOURNAL_KEY, null);
+            if (!j || j[name] !== value) { return; }
+            delete j[name];
+            if (Object.keys(j).length) { localStorage.setItem(JOURNAL_KEY, JSON.stringify(j)); }
+            else { localStorage.removeItem(JOURNAL_KEY); }
+        } catch (e) { /* ignore */ }
+    }
+
     function idbPut (name, value) {
         return new Promise(function (resolve) {
             if (!mediaDB) { resolve(); return; }
             try {
                 var tx = mediaDB.transaction('media', 'readwrite');
                 tx.objectStore('media').put(value, name);
-                tx.oncomplete = function () { resolve(); };
+                tx.oncomplete = function () { journalDrop(name, value); resolve(); };
                 tx.onerror = function () { storageErrorNotice(); resolve(); };
             } catch (e) { storageErrorNotice(); resolve(); }
         });
     }
 
     function persistMediaSet (name, value) {
-        if (mediaDB) { idbPut(name, value); } else { saveJSON(MEDIA_KEY, media); }
+        if (mediaDB) { journalSet(name, value); idbPut(name, value); } else { saveJSON(MEDIA_KEY, media); }
     }
 
     function persistMediaDelete (name) {
@@ -355,6 +383,14 @@
                 } catch (e) { resolve(out); }
             }).then(function (fromDB) {
                 media = fromDB;
+                // Writes that were cut off last time (see journalSet).
+                var journal = loadJSON(JOURNAL_KEY, null);
+                if (journal) {
+                    Object.keys(journal).forEach(function (k) {
+                        media[k] = journal[k];
+                        idbPut(k, journal[k]);
+                    });
+                }
                 var legacy = loadJSON(MEDIA_KEY, null);
                 if (!legacy) { return null; }
                 // One-time migration: the localStorage copy was the
@@ -734,7 +770,7 @@
         window.__miriseBackGuard = true;
         var DEPTH = 10;
         var info = window.MiriseShim = {
-            build: 13,
+            build: 14,
             backGuard: true,
             pushes: 0,
             pops: 0,
@@ -774,6 +810,33 @@
             keepPut();
             info.gesturePushes++;
         }, true);
+        // Android (Chrome 126+): a CloseWatcher receives the back
+        // gesture / back button before history does. With one armed,
+        // the gesture is used up here instead of closing the home
+        // screen app - the history sentinels above did not stop that,
+        // because Chrome skips entries pushed without a gesture
+        // (teacher's report 2026-12-09: an edge swipe sent the app to
+        // the home screen). Re-armed after every close; also on each
+        // touch, which gives Chrome the user activation it wants
+        // before it lets a page hold a watcher again.
+        info.closeWatcher = typeof window.CloseWatcher === 'function';
+        info.closeRequests = 0;
+        if (info.closeWatcher) {
+            var watcher = null;
+            var arm = function () {
+                if (watcher) { return; }
+                try {
+                    watcher = new window.CloseWatcher();
+                    watcher.onclose = function () {
+                        watcher = null;
+                        info.closeRequests++;
+                        arm();
+                    };
+                } catch (e) { watcher = null; }
+            };
+            arm();
+            window.addEventListener('pointerdown', arm, true);
+        }
         window.addEventListener('popstate', function (e) {
             info.pops++;
             info.lastPop = Math.round(performance.now()) + 'ms state=' +
