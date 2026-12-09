@@ -328,6 +328,12 @@ export default class Page {
         }
         var imgw = img.naturalWidth ? img.naturalWidth : img.width;
         var imgh = img.naturalHeight ? img.naturalHeight : img.height;
+        // Mirise Junior: a character whose image never loaded has a
+        // 0x0 canvas, and drawImage throws on that - which stopped
+        // the project save (and leaving the editor) at "Saving".
+        if (!imgw || !imgh) {
+            return;
+        }
         var sw = imgw * spr.scale;
         var sh = imgh * spr.scale;
         ctx.save();

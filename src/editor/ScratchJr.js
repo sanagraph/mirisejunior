@@ -444,10 +444,6 @@ export default class ScratchJr {
 
     static saveAndFlip (e) {
         onHold = true;
-        ScratchJr.stopStripsFromTop(e);
-        ScratchJr.unfocus(e);
-        ScratchJr.saveProject(e, ScratchJr.flippage);
-        OS.analyticsEvent('editor', 'project_editor_close');
         // Mirise Junior: if the save chain stalls (a save that
         // never completes leaves prepareToSave waiting), the
         // editor would sit on onHold forever and no button -
@@ -455,11 +451,28 @@ export default class ScratchJr {
         // (teacher's report, 2026-12-03). Local saves take
         // well under a second; if we are still here after 6,
         // navigate anyway.
+        // The timer is armed first: a save that throws (a
+        // character whose image never loaded made the thumbnail's
+        // drawImage throw - teacher's report, 2026-12-09) used to
+        // skip it and leave "Saving" on screen for good.
         window.setTimeout(function () {
             if (window.location.href.indexOf('editor.html') > -1) {
                 ScratchJr.switchPage();
             }
         }, 6000);
+        try {
+            ScratchJr.stopStripsFromTop(e);
+            ScratchJr.unfocus(e);
+        } catch (err) {
+            console.warn('saveAndFlip: stop/unfocus failed', err); // eslint-disable-line no-console
+        }
+        try {
+            ScratchJr.saveProject(e, ScratchJr.flippage);
+        } catch (err) {
+            console.warn('saveAndFlip: save failed', err); // eslint-disable-line no-console
+            ScratchJr.flippage();
+        }
+        OS.analyticsEvent('editor', 'project_editor_close');
     }
 
     static flippage () {

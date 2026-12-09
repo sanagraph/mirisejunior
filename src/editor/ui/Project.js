@@ -450,8 +450,24 @@ export default class Project {
             }
         }
         metadata.id = id;
-        metadata.json = Project.getProject(ScratchJr.stage.pages[0].id);
-        Project.getThumbnailPNG(ScratchJr.stage.pages[0], 192, 144, getMD5);
+        try {
+            metadata.json = Project.getProject(ScratchJr.stage.pages[0].id);
+        } catch (e) {
+            // Nothing safe to write: keep what is stored and let the
+            // caller go on (it leaves the editor).
+            console.warn('save: could not encode the project', e); // eslint-disable-line no-console
+            saveDone();
+            return;
+        }
+        try {
+            Project.getThumbnailPNG(ScratchJr.stage.pages[0], 192, 144, getMD5);
+        } catch (e) {
+            // Mirise Junior: the thumbnail is the least important
+            // part; save the project with the thumbnail it had.
+            console.warn('save: thumbnail failed, keeping the old one', e); // eslint-disable-line no-console
+            metadata.mtime = (new Date()).getTime().toString();
+            IO.saveProject(metadata, saveDone);
+        }
         function getMD5 (dataurl) {
             var pngBase64 = dataurl.split(',')[1];
             OS.getmd5(pngBase64, function (str) {
@@ -605,7 +621,13 @@ export default class Project {
         }
 
         function drawLoadedImage (page, ctx, img, spr, scale, n) {
-            page.drawSpriteImage(ctx, img, spr, scale);
+            // Mirise Junior: one broken character must not stop the
+            // save; it is just missing from the thumbnail.
+            try {
+                page.drawSpriteImage(ctx, img, spr, scale);
+            } catch (e) {
+                console.warn('thumbnail: skipped a character', spr && spr.id, e); // eslint-disable-line no-console
+            }
             doNext(n + 1);
         }
 

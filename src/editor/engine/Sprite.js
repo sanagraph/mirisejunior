@@ -740,6 +740,11 @@ export default class Sprite {
     ////////////////////////////////////
 
     stamp (ctx, deltax, deltay) {
+        // Mirise Junior: drawImage throws on a 0x0 canvas (a
+        // character whose image never loaded).
+        if (!this.outline || !this.outline.width || !this.outline.height) {
+            return;
+        }
         var w = this.outline.width * this.scale;
         var h = this.outline.height * this.scale;
         var dx = deltax ? deltax : 0;
