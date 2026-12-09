@@ -326,8 +326,11 @@ export default class Grid {
                 N: relative ? 0 : (15 - numY)
             });
         }
-        if (relative) {
-            // The numbering follows the sprite.
+        // The numbering follows the sprite - once the program has
+        // stopped: while blocks are moving it the numbers stay put, so
+        // children count from where it started (teacher's request,
+        // 2026-12-09). The first tick after the run renumbers.
+        if (relative && ScratchJr.runtime && ScratchJr.runtime.inactive()) {
             var cell = Grid.spriteCell();
             var key = cell ? (cell.x + ',' + cell.y) : '';
             if (key !== lastRelCell) {
