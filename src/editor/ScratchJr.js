@@ -443,6 +443,12 @@ export default class ScratchJr {
     }
 
     static saveAndFlip (e) {
+        // Mirise Junior: the house button sounds like opening a
+        // project does (teacher's request, 2026-12-09; upstream is
+        // silent here).
+        if (!onHold) {
+            ScratchAudio.sndFX('keydown.wav');
+        }
         onHold = true;
         // Mirise Junior: if the save chain stalls (a save that
         // never completes leaves prepareToSave waiting), the

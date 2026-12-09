@@ -322,6 +322,9 @@ function indexSelectOption (key, val) {
 }
 
 function indexGohome () {
+    // Mirise Junior: the house button sounds like opening a project
+    // does (teacher's request, 2026-12-09; upstream is silent here).
+    ScratchAudio.sndFX('keydown.wav');
     OS.setfile('homescroll.sjr', 0, function () {
         doNext();
     });
