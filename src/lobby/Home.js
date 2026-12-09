@@ -9,7 +9,7 @@ import Project from '../editor/ui/Project';
 import Localization from '../utils/Localization';
 import ScratchAudio from '../utils/ScratchAudio';
 import Vector from '../geom/Vector';
-import {gn, newHTML, isTablet} from '../utils/lib';
+import {gn, newHTML, isTablet, gotoPage} from '../utils/lib';
 
 let frame;
 let scrollvalue;
@@ -169,7 +169,7 @@ export default class Home {
         }
         function doNext () {
             OS.analyticsEvent('lobby', 'existing_project_edited');
-            window.location.href = 'editor.html?pmd5=' + md5 + '&mode=edit';
+            gotoPage('editor.html?pmd5=' + md5 + '&mode=edit');
         }
     }
 
@@ -188,7 +188,7 @@ export default class Home {
             doNext(md5);
         });
         function doNext (md5) {
-            window.location.href = 'editor.html?pmd5=' + md5 + '&mode=edit';
+            gotoPage('editor.html?pmd5=' + md5 + '&mode=edit');
         }
     }
 

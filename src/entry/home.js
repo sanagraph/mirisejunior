@@ -1,4 +1,4 @@
-import {gn} from '../utils/lib';
+import {gn, gotoPage} from '../utils/lib';
 import Localization from '../utils/Localization';
 import OS from '../tablet/OS';
 import Lobby from '../lobby/Lobby';
@@ -15,7 +15,7 @@ export function homeMain () {
 }
 
 function homeGoBack () {
-    window.location.href = 'index.html?back=yes';
+    gotoPage('index.html?back=yes');
 }
 
 function homeStrings () {

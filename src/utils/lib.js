@@ -82,6 +82,17 @@ export function preprocessAndLoadCss (baseUrl, url) {
     head.appendChild(style);
 }
 
+// Mirise Junior: change screen. With spa.js on the page the switch
+// happens inside the current document (no navigation, no history
+// entry); without it - or for anything that is not one of the app's
+// own pages - this is the plain location.href assignment upstream used.
+export function gotoPage (url) {
+    if (window.MiriseSPA && window.MiriseSPA.go(url)) {
+        return;
+    }
+    window.location.href = url;
+}
+
 export function rl () {
     window.location.reload();
 }

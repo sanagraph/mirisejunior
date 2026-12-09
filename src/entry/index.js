@@ -1,5 +1,5 @@
 import ScratchAudio from '../utils/ScratchAudio';
-import {gn, getUrlVars, isAndroid, isiOS} from '../utils/lib';
+import {gn, getUrlVars, isAndroid, isiOS, gotoPage} from '../utils/lib';
 import OS from '../tablet/OS';
 import UI from '../editor/ui/UI';
 import Localization from '../utils/Localization';
@@ -326,7 +326,7 @@ function indexGohome () {
         doNext();
     });
     function doNext () {
-        window.location.href = 'home.html';
+        gotoPage('home.html');
     }
 }
 
@@ -334,18 +334,18 @@ function indexGoSettings () {
     // Switch to the settings selection page
     // Triggered by tapping the gear icon in the top right
     ScratchAudio.sndFX('tap.wav');
-    window.location.href = 'home.html?place=gear';
+    gotoPage('home.html?place=gear');
 }
 
 function indexGettingstarted () {
     ScratchAudio.sndFX('tap.wav');
-    window.location.href = 'gettingstarted.html?place=home';
+    gotoPage('gettingstarted.html?place=home');
 }
 
 // For PBS KIDS edition only
 function indexInfo () {
     ScratchAudio.sndFX('tap.wav');
-    window.location.href = 'home.html?place=book';
+    gotoPage('home.html?place=book');
 }
 
 function indexMoreApps () {

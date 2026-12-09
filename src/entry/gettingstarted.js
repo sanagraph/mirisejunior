@@ -1,4 +1,4 @@
-import {gn, isiOS, getUrlVars} from '../utils/lib';
+import {gn, isiOS, getUrlVars, gotoPage} from '../utils/lib';
 
 let place;
 
@@ -31,5 +31,5 @@ export function gettingStartedMain () {
 
 
 function gettingStartedCloseMe () {
-    window.location.href = 'home.html?place=' + place;
+    gotoPage('home.html?place=' + place);
 }

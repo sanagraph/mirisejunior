@@ -2,7 +2,7 @@
 // Home Screen
 //////////////////////////////////////////////////
 
-import {libInit, getUrlVars, gn, isAndroid, newHTML} from '../utils/lib';
+import {libInit, getUrlVars, gn, isAndroid, newHTML, gotoPage} from '../utils/lib';
 import ScratchAudio from '../utils/ScratchAudio';
 import OS from '../tablet/OS';
 import Localization from '../utils/Localization';
@@ -208,7 +208,7 @@ export default class Lobby {
                 let newLocale = window.Settings.supportedLocales[e.target.textContent];
                 Cookie.set('localization', newLocale);
                 OS.analyticsEvent('lobby', 'language_changed', newLocale);
-                window.location = '?place=gear';
+                gotoPage('home.html?place=gear');
             };
         }
     }
@@ -335,7 +335,7 @@ export default class Lobby {
 
     static goHome () {
         if (currentPage === 'home') {
-            window.location.href = 'index.html?back=true';
+            gotoPage('index.html?back=true');
         } else {
             Lobby.setPage('home');
         }

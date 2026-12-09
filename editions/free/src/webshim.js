@@ -15,6 +15,12 @@
 (function () {
     'use strict';
 
+    // spa.js (loaded after this file) records every timer against the
+    // screen that started it and stops them all on a screen change.
+    // This file lives for the whole session, so it keeps the browser's
+    // own timer.
+    var nativeSetTimeout = window.setTimeout;
+
     // ---------------- MD5 (RFC 1321) ----------------
     function md5cycle (x, k) {
         var a = x[0], b = x[1], c = x[2], d = x[3];
@@ -109,7 +115,7 @@
             'z-index:99998;background:#b03030;color:#fff;font-family:sans-serif;font-size:16px;' +
             'padding:10px 18px;border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,0.4)';
         document.body.appendChild(div);
-        setTimeout(function () { div.remove(); }, 6000);
+        nativeSetTimeout.call(window, function () { div.remove(); }, 6000);
     }
 
     // Ask the browser to keep this app's storage (projects, media)
@@ -698,7 +704,7 @@
         window.__miriseBackGuard = true;
         var DEPTH = 10;
         var info = window.MiriseShim = {
-            build: 11,
+            build: 12,
             backGuard: true,
             pushes: 0,
             pops: 0,
@@ -742,6 +748,18 @@
             info.pops++;
             info.lastPop = Math.round(performance.now()) + 'ms state=' +
                 (e.state && e.state.mirise ? 'sentinel' : String(e.state));
+            // With spa.js the screens share one document and only the
+            // address changes (replaceState). The entry just popped to
+            // may carry the address of an older screen; put back the
+            // one on show, so the sentinel pushed next and a reload
+            // both point at it.
+            try {
+                var spa = window.MiriseSPA;
+                var cur = spa && spa.currentUrl && spa.currentUrl();
+                if (cur && cur !== location.href) {
+                    history.replaceState(history.state, '', cur);
+                }
+            } catch (err) { /* ignore */ }
             keepPut();
         });
         // A gesture that leaves the page unloads it. Record that too, so
@@ -815,5 +833,14 @@
     }
 
     // Exposed for unit tests and debugging.
-    window.MiriseWebShim = {md5: md5, dbStmt: dbStmt, dbQuery: dbQuery, version: 1};
+    // spa.js stops the previous screen's sounds and re-applies the
+    // soundDone patch to each fresh ScratchAudio.
+    function stopSounds () {
+        Object.keys(soundEls).forEach(function (k) {
+            try { soundEls[k].onended = null; soundEls[k].onerror = null; soundEls[k].pause(); } catch (e) { /* ignore */ }
+        });
+        if (rec && rec.playEl) { try { rec.playEl.pause(); } catch (e) { /* ignore */ } }
+    }
+    window.MiriseWebShim = {md5: md5, dbStmt: dbStmt, dbQuery: dbQuery, version: 1,
+        patchSoundDone: patchSoundDone, stopSounds: stopSounds};
 })();
