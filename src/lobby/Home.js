@@ -39,6 +39,54 @@ export default class Home {
         var tb = newHTML('div', 'projectthumb', parent);
         newHTML('div', 'aproject empty', tb);
         tb.id = 'newproject';
+        Home.importProjectThumbnail(parent);
+    }
+
+    // Mirise Junior: receive a project file (.sjr, from this app or the
+    // official ScratchJr apps). The native apps get these through the
+    // system ("open in ScratchJr"); in the browser the teacher picks
+    // the file here. webshim.js importSjr does the unpacking.
+    static importProjectThumbnail (parent) {
+        if (!window.MiriseWebShim || !window.MiriseWebShim.importSjr) {
+            return;
+        }
+        var tb = newHTML('div', 'projectthumb', parent);
+        tb.id = 'importproject';
+        var box = newHTML('div', 'aproject p1', tb); // the blank paper card
+        box.style.display = 'flex';
+        box.style.alignItems = 'center';
+        box.style.justifyContent = 'center';
+        box.innerHTML = '<svg viewBox="0 0 48 48" width="40%" height="40%">' +
+            '<path d="M6 14h14l4 4h18v22H6z" fill="#f6c343" stroke="#c99a1f" stroke-width="2"/>' +
+            '<path d="M24 22v12M18 28l6 6 6-6" fill="none" stroke="#fff" stroke-width="4" ' +
+            'stroke-linecap="round" stroke-linejoin="round"/></svg>';
+        var label = newHTML('div', 'projecttitle', tb);
+        var txt = newHTML('h4', undefined, label);
+        txt.textContent = 'ファイルから よみこむ';
+    }
+
+    static importProject () {
+        var input = document.createElement('input');
+        input.type = 'file';
+        input.accept = '.sjr,.psjr,.zip,application/zip,application/octet-stream';
+        input.style.display = 'none';
+        document.body.appendChild(input);
+        input.onchange = function () {
+            var file = input.files && input.files[0];
+            input.remove();
+            if (!file) {
+                return;
+            }
+            window.MiriseWebShim.importSjr(file).then(function () {
+                ScratchAudio.sndFX('tap.wav');
+                gn('wrapc').scrollTop = 0;
+                Home.displayYourProjects();
+            }, function (err) {
+                console.warn('import failed', err); // eslint-disable-line no-console
+                window.alert('よみこめませんでした。すくらっちじゅにあの さくひんファイル（.sjr）を えらんでください。');
+            });
+        };
+        input.click();
     }
 
     //////////////////////////
@@ -146,6 +194,8 @@ export default class Home {
             ScratchAudio.sndFX('keydown.wav');
             if (md5 && (md5 == 'newproject')) {
                 Home.createNewProject();
+            } else if (md5 && (md5 == 'importproject')) {
+                Home.importProject();
             } else if (md5) {
                 OS.setfile('homescroll.sjr', gn('wrapc').scrollTop, function () {
                     doNext(md5);

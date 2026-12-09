@@ -141,13 +141,21 @@ export default class UI {
                 UI.infoDoShare(e, nameField, shareLoadingGif, EMAILSHARE);
             };
 
-            if (isAndroid) {
+            // Mirise Junior: in the browser both buttons open the same
+            // sheet (share / save to a file - webshim.js shareSheet),
+            // so show one, centred.
+            var webShare = !!window.MiriseWebShim;
+            if (webShare) {
+                shareEmail.textContent = 'ファイルにする';
+            }
+
+            if (isAndroid || webShare) {
                 shareEmail.style.margin = 'auto';
             } else {
                 shareEmail.style.float = 'left';
             }
 
-            if (!isAndroid) {
+            if (!isAndroid && !webShare) {
                 var shareAirdrop = newHTML('div', 'infoboxShareButton', shareButtons);
                 shareAirdrop.id = 'infoboxShareButtonAirdrop';
                 shareAirdrop.textContent = Localization.localize('SHARING_BY_AIRDROP');

@@ -601,10 +601,12 @@
         case 'deviceName':
             return 'Web';
         case 'createZipForProject':
-            return params[2];
+            return createZipForProject(params[0], params[1], params[2]);
+        case 'sendSjrUsingShareDialog':
+            return shareSheet(params[0]);
         default:
             // scratchjr_*feed/camera, analytics*, hideSplash,
-            // askForPermission, sendSjrUsingShareDialog, setAnalytics*:
+            // askForPermission, setAnalytics*:
             // safe no-ops for the Web edition.
             return 'ok';
         }
@@ -634,6 +636,34 @@
             }
         }
     };
+
+    // ---------------- long press ----------------
+    // A long press on a picture (project thumbnails, characters) opens
+    // the browser's own menu - copy / download / share image, open in
+    // Chrome - in the Android home screen app (teacher's report,
+    // 2026-12-09). The native apps have no such menu. Refuse the
+    // context menu everywhere except in text fields, where it carries
+    // paste, and stop pictures from being dragged out. The style is
+    // marked data-mirise-keep so spa.js leaves it in place when it
+    // swaps a screen's stylesheets.
+    function editable (el) {
+        if (!el || el.nodeType !== 1) { return false; }
+        var tag = el.tagName;
+        return tag === 'INPUT' || tag === 'TEXTAREA' || el.isContentEditable;
+    }
+    document.addEventListener('contextmenu', function (e) {
+        if (!editable(e.target)) { e.preventDefault(); }
+    }, true);
+    document.addEventListener('dragstart', function (e) {
+        if (e.target && e.target.tagName === 'IMG') { e.preventDefault(); }
+    }, true);
+    (function () {
+        var st = document.createElement('style');
+        st.setAttribute('data-mirise-keep', '1');
+        st.textContent = 'img, svg, canvas { -webkit-touch-callout: none; -webkit-user-drag: none; ' +
+            '-webkit-user-select: none; user-select: none; }';
+        (document.head || document.documentElement).appendChild(st);
+    })();
 
     // ---------------- portrait notice ----------------
     // The editor layout is landscape-only (upstream design) and breaks
@@ -704,7 +734,7 @@
         window.__miriseBackGuard = true;
         var DEPTH = 10;
         var info = window.MiriseShim = {
-            build: 12,
+            build: 13,
             backGuard: true,
             pushes: 0,
             pops: 0,
@@ -833,6 +863,335 @@
     }
 
     // Exposed for unit tests and debugging.
+    // ---------------- project files (.sjr) ----------------
+    // The official apps share a project as a .sjr file: a zip with
+    //   project/data.json            the project's database row
+    //   project/thumbnails/<md5>     \
+    //   project/characters/<md5>      | the media the project uses
+    //   project/backgrounds/<md5>     | that is not in the library
+    //   project/sounds/<name>        /
+    // (ios/ScratchJr/src/IO.m createZipForProject / receiveProject,
+    // android JavaScriptDirectInterface.createZipForProject). The
+    // native side builds the zip and opens the share sheet; here the
+    // same two calls are answered in the browser, and importSjr()
+    // does what receiveProject does, so files go both ways between
+    // this app and the official ones.
+    var CRC_TABLE = null;
+    function crc32 (bytes) {
+        if (!CRC_TABLE) {
+            CRC_TABLE = new Uint32Array(256);
+            for (var n = 0; n < 256; n++) {
+                var c = n;
+                for (var k = 0; k < 8; k++) { c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); }
+                CRC_TABLE[n] = c >>> 0;
+            }
+        }
+        var crc = 0xFFFFFFFF;
+        for (var i = 0; i < bytes.length; i++) { crc = CRC_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8); }
+        return (crc ^ 0xFFFFFFFF) >>> 0;
+    }
+    function utf8 (str) { return new TextEncoder().encode(str); }
+    function b64ToBytes (b64) {
+        var bin = atob(b64);
+        var out = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) { out[i] = bin.charCodeAt(i); }
+        return out;
+    }
+    function bytesToB64 (bytes) {
+        var s = '';
+        for (var i = 0; i < bytes.length; i += 0x8000) {
+            s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+        }
+        return btoa(s);
+    }
+
+    // Stored (uncompressed) zip: the media is PNG or already small SVG
+    // text, and every unzipper reads method 0.
+    function makeZip (entries) {
+        var now = new Date();
+        var dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+        var dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+        var parts = [];
+        var central = [];
+        var offset = 0;
+        entries.forEach(function (e) {
+            var name = utf8(e.name);
+            var data = e.data;
+            var crc = crc32(data);
+            var lh = new DataView(new ArrayBuffer(30));
+            lh.setUint32(0, 0x04034b50, true);
+            lh.setUint16(4, 20, true);
+            lh.setUint16(6, 0x0800, true); // UTF-8 names
+            lh.setUint16(8, 0, true);
+            lh.setUint16(10, dosTime, true);
+            lh.setUint16(12, dosDate, true);
+            lh.setUint32(14, crc, true);
+            lh.setUint32(18, data.length, true);
+            lh.setUint32(22, data.length, true);
+            lh.setUint16(26, name.length, true);
+            lh.setUint16(28, 0, true);
+            parts.push(lh.buffer, name, data);
+            var ch = new DataView(new ArrayBuffer(46));
+            ch.setUint32(0, 0x02014b50, true);
+            ch.setUint16(4, 20, true);
+            ch.setUint16(6, 20, true);
+            ch.setUint16(8, 0x0800, true);
+            ch.setUint16(10, 0, true);
+            ch.setUint16(12, dosTime, true);
+            ch.setUint16(14, dosDate, true);
+            ch.setUint32(16, crc, true);
+            ch.setUint32(20, data.length, true);
+            ch.setUint32(24, data.length, true);
+            ch.setUint16(28, name.length, true);
+            ch.setUint32(42, offset, true);
+            central.push(ch.buffer, name);
+            offset += 30 + name.length + data.length;
+        });
+        var cdSize = 0;
+        central.forEach(function (p) { cdSize += p.byteLength; });
+        var end = new DataView(new ArrayBuffer(22));
+        end.setUint32(0, 0x06054b50, true);
+        end.setUint16(8, entries.length, true);
+        end.setUint16(10, entries.length, true);
+        end.setUint32(12, cdSize, true);
+        end.setUint32(16, offset, true);
+        return new Blob(parts.concat(central, [end.buffer]), {type: 'application/zip'});
+    }
+
+    // Reads stored and deflated entries (the official apps deflate).
+    function readZip (buf) {
+        var dv = new DataView(buf);
+        var eocd = -1;
+        for (var i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 65557); i--) {
+            if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+        }
+        if (eocd < 0) { return Promise.reject(new Error('not a zip')); }
+        var count = dv.getUint16(eocd + 10, true);
+        var p = dv.getUint32(eocd + 16, true);
+        var jobs = [];
+        for (var n = 0; n < count; n++) {
+            if (dv.getUint32(p, true) !== 0x02014b50) { break; }
+            var method = dv.getUint16(p + 10, true);
+            var csize = dv.getUint32(p + 20, true);
+            var nlen = dv.getUint16(p + 28, true);
+            var xlen = dv.getUint16(p + 30, true);
+            var clen = dv.getUint16(p + 32, true);
+            var local = dv.getUint32(p + 42, true);
+            var name = new TextDecoder().decode(new Uint8Array(buf, p + 46, nlen));
+            p += 46 + nlen + xlen + clen;
+            if (/\/$/.test(name) || /(^|\/)(__MACOSX|\.)/.test(name)) { continue; }
+            var start = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true);
+            var raw = new Uint8Array(buf, start, csize);
+            jobs.push(inflateEntry(name, method, raw));
+        }
+        return Promise.all(jobs);
+    }
+    function inflateEntry (name, method, raw) {
+        if (method === 0) { return Promise.resolve({name: name, data: raw.slice()}); }
+        if (method !== 8 || typeof DecompressionStream === 'undefined') {
+            return Promise.reject(new Error('unsupported zip (method ' + method + ')'));
+        }
+        var stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        return new Response(stream).arrayBuffer().then(function (ab) {
+            return {name: name, data: new Uint8Array(ab)};
+        });
+    }
+
+    // ---- sending ----
+    var sjrFiles = {};
+    function mediaBytes (name) {
+        if (media[name]) { return b64ToBytes(media[name]); }
+        var f = files[name];
+        if (f && f.indexOf('data:') === 0) { return b64ToBytes(f.split(',')[1]); }
+        return null;
+    }
+    function createZipForProject (projectData, metadata, name) {
+        return mediaReady.then(function () {
+            if (typeof metadata === 'string') { metadata = JSON.parse(metadata); }
+            var entries = [{name: 'project/data.json', data: utf8(projectData)}];
+            Object.keys(metadata || {}).forEach(function (folder) {
+                (metadata[folder] || []).forEach(function (file) {
+                    var bytes = mediaBytes(file);
+                    if (bytes) { entries.push({name: 'project/' + folder + '/' + file, data: bytes}); }
+                });
+            });
+            var fullName = (name || 'project') + '.sjr';
+            sjrFiles = {};
+            sjrFiles[fullName] = makeZip(entries);
+            return fullName;
+        });
+    }
+
+    function shareSheet (fileName) {
+        var blob = sjrFiles[fileName];
+        if (!blob) { return 'error'; }
+        var old = document.getElementById('mjshare');
+        if (old) { old.remove(); }
+        var file = null;
+        try { file = new File([blob], fileName, {type: 'application/zip'}); } catch (e) { /* old browser */ }
+        var canShare = !!(file && navigator.share && navigator.canShare &&
+            navigator.canShare({files: [file]}));
+        var wrap = document.createElement('div');
+        wrap.id = 'mjshare';
+        wrap.style.cssText = 'position:fixed;inset:0;z-index:99990;background:rgba(0,0,0,0.45);' +
+            'display:flex;align-items:center;justify-content:center;font-family:sans-serif';
+        var box = document.createElement('div');
+        box.style.cssText = 'background:#fff;border-radius:16px;padding:22px 26px;min-width:320px;' +
+            'max-width:80vw;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,0.35)';
+        var title = document.createElement('div');
+        title.textContent = 'さくひんを ファイルに しました';
+        title.style.cssText = 'font-size:20px;font-weight:bold;color:#333';
+        var fname = document.createElement('div');
+        fname.textContent = fileName + '（' + Math.max(1, Math.round(blob.size / 1024)) + ' KB）';
+        fname.style.cssText = 'font-size:14px;color:#666;margin:8px 0 18px;word-break:break-all';
+        box.appendChild(title);
+        box.appendChild(fname);
+        function button (label, color, onclick) {
+            var b = document.createElement('div');
+            b.textContent = label;
+            b.style.cssText = 'display:block;margin:10px auto 0;padding:12px 18px;border-radius:10px;' +
+                'font-size:18px;color:#fff;cursor:pointer;user-select:none;background:' + color;
+            b.onclick = onclick;
+            box.appendChild(b);
+            return b;
+        }
+        function close () { wrap.remove(); }
+        if (canShare) {
+            button('おくる（AirDrop・ドライブ など）', '#28A5DA', function () {
+                navigator.share({files: [file], title: fileName}).then(close, function () { /* cancelled */ });
+            });
+        }
+        button('ファイルに ほぞん', '#4CAF50', function () {
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            nativeSetTimeout.call(window, function () { URL.revokeObjectURL(url); }, 60000);
+        });
+        button('とじる', '#9e9e9e', close);
+        wrap.appendChild(box);
+        wrap.onclick = function (e) { if (e.target === wrap) { close(); } };
+        document.body.appendChild(wrap);
+        return '1';
+    }
+
+    // ---- receiving ----
+    var SOUND_TYPES = {wav: 'audio/wav', mp3: 'audio/mpeg', m4a: 'audio/mp4', webm: 'audio/webm', ogg: 'audio/ogg'};
+    function findByMD5 (table, md5name) {
+        var rows = tableOf(table).rows;
+        for (var i = 0; i < rows.length; i++) { if (rows[i].MD5 === md5name) { return true; } }
+        return false;
+    }
+    function svgThumb (svgB64, w, h) {
+        // Same box as IO.getThumbnail(svg, w, h, 120, 90): fit, centred.
+        return new Promise(function (resolve) {
+            var img = new Image();
+            img.onload = function () {
+                try {
+                    var c = document.createElement('canvas');
+                    c.width = 120;
+                    c.height = 90;
+                    var sw = Number(w) || img.width || 120;
+                    var sh = Number(h) || img.height || 90;
+                    var s = Math.min(120 / sw, 90 / sh);
+                    var dw = sw * s;
+                    var dh = sh * s;
+                    c.getContext('2d').drawImage(img, (120 - dw) / 2, (90 - dh) / 2, dw, dh);
+                    resolve(c.toDataURL('image/png').split(',')[1]);
+                } catch (e) { resolve(null); }
+            };
+            img.onerror = function () { resolve(null); };
+            img.src = 'data:image/svg+xml;base64,' + svgB64;
+        });
+    }
+    function putMedia (name, b64) {
+        if (media[name]) { return; }
+        media[name] = b64;
+        persistMediaSet(name, b64);
+    }
+    function asText (v) {
+        return (v === undefined || v === null) ? null : (typeof v === 'string' ? v : JSON.stringify(v));
+    }
+
+    function importSjr (file) {
+        return mediaReady.then(function () {
+            return file.arrayBuffer();
+        }).then(readZip).then(function (entries) {
+            var dataEntry = null;
+            entries.forEach(function (e) {
+                if (/(^|\/)data\.json$/.test(e.name) && (!dataEntry || e.name.length < dataEntry.name.length)) { dataEntry = e; }
+            });
+            if (!dataEntry) { throw new Error('no project/data.json'); }
+            var data = JSON.parse(new TextDecoder().decode(dataEntry.data));
+            var json = typeof data.json === 'string' ? JSON.parse(data.json) : data.json;
+            if (!json || !json.pages) { throw new Error('no pages in data.json'); }
+
+            // Sprites by costume, for the character records.
+            var sprites = {};
+            json.pages.forEach(function (pg) {
+                var page = json[pg] || {};
+                (page.sprites || []).forEach(function (sid) {
+                    var spr = page[sid];
+                    if (spr && spr.md5) { sprites[spr.md5] = spr; }
+                });
+            });
+
+            var version = (window.Settings && window.Settings.scratchJrVersion) || 'iOSv01';
+            var thumbs = [];
+            entries.forEach(function (e) {
+                var parts = e.name.split('/');
+                var fname = parts[parts.length - 1];
+                var folder = parts.length > 1 ? parts[parts.length - 2] : '';
+                var ext = (fname.split('.').pop() || '').toLowerCase();
+                if (fname === 'data.json') { return; }
+                if (folder === 'sounds' || SOUND_TYPES[ext] && folder !== 'characters' && folder !== 'backgrounds') {
+                    if (!files[fname]) {
+                        files[fname] = 'data:' + (SOUND_TYPES[ext] || 'audio/wav') + ';base64,' + bytesToB64(e.data);
+                    }
+                    return;
+                }
+                if (ext !== 'png' && ext !== 'svg' && ext !== 'jpg' && ext !== 'jpeg') { return; }
+                var b64 = bytesToB64(e.data);
+                putMedia(fname, b64);
+                if (ext !== 'svg') { return; }
+                var pngName = fname.replace(/\.svg$/i, '.png');
+                if (folder === 'characters' && sprites[fname] && !findByMD5('usershapes', fname)) {
+                    var spr = sprites[fname];
+                    thumbs.push(svgThumb(b64, spr.w, spr.h).then(function (png) {
+                        if (png) { putMedia(pngName, png); }
+                        dbStmt(JSON.stringify({
+                            stmt: 'insert into usershapes (scale, md5, altmd5, version, width, height, ext, name) values (?,?,?,?,?,?,?,?)',
+                            values: [String(spr.scale), fname, pngName, version, String(spr.w), String(spr.h), 'svg',
+                                String(spr.name || spr.id || '')]
+                        }));
+                    }));
+                } else if (folder === 'backgrounds' && !findByMD5('userbkgs', fname)) {
+                    thumbs.push(svgThumb(b64, 480, 360).then(function (png) {
+                        if (png) { putMedia(pngName, png); }
+                        dbStmt(JSON.stringify({
+                            stmt: 'insert into userbkgs (md5, altmd5, version, width, height, ext) values (?,?,?,?,?,?)',
+                            values: [fname, pngName, version, '480', '360', 'svg']
+                        }));
+                    }));
+                }
+            });
+            saveJSON(FILES_KEY, files);
+            return Promise.all(thumbs).then(function () {
+                // Like receiveProject: a received project is a gift
+                // (bow and ribbon on the home screen until opened).
+                var id = dbStmt(JSON.stringify({
+                    stmt: 'insert into projects (name, json, thumbnail, version, deleted, isgift, mtime) values (?,?,?,?,?,?,?)',
+                    values: [String(data.name || 'project'), JSON.stringify(json), asText(data.thumbnail), version,
+                        'NO', '1', String(Date.now())]
+                }));
+                return {id: id, name: String(data.name || '')};
+            });
+        });
+    }
+
     // spa.js stops the previous screen's sounds and re-applies the
     // soundDone patch to each fresh ScratchAudio.
     function stopSounds () {
@@ -842,5 +1201,5 @@
         if (rec && rec.playEl) { try { rec.playEl.pause(); } catch (e) { /* ignore */ } }
     }
     window.MiriseWebShim = {md5: md5, dbStmt: dbStmt, dbQuery: dbQuery, version: 1,
-        patchSoundDone: patchSoundDone, stopSounds: stopSounds};
+        patchSoundDone: patchSoundDone, stopSounds: stopSounds, importSjr: importSjr};
 })();

@@ -250,7 +250,7 @@
 
     function dropStyles () {
         var head = D.head;
-        var list = head.querySelectorAll('style, script[data-mirise-bundle]');
+        var list = head.querySelectorAll('style:not([data-mirise-keep]), script[data-mirise-bundle]');
         for (var i = 0; i < list.length; i++) { head.removeChild(list[i]); }
         // The bundle loaded by the page itself.
         var scripts = head.querySelectorAll('script[src]');
