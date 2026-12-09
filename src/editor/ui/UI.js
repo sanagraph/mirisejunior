@@ -20,7 +20,7 @@ import Paint from '../../painteditor/Paint';
 import Events from '../../utils/Events';
 import Localization from '../../utils/Localization';
 import ScratchAudio from '../../utils/ScratchAudio';
-import {frame, gn, CSSTransition, localx, newHTML, scaleMultiplier, fullscreenScaleMultiplier,
+import {frame, gn, localx, localy, elementScale, newHTML, scaleMultiplier, fullscreenScaleMultiplier,
     getIdFor, isTablet, newDiv, newTextInput, isAndroid, getDocumentWidth, getDocumentHeight,
     setProps, globalx} from '../../utils/lib';
 
@@ -487,12 +487,19 @@ export default class UI {
         div.setAttribute('id', 'spritecc');
         div.ontouchstart = UI.spriteThumbsActions;
         div.onmousedown = UI.spriteThumbsActions;
+        // Mirise Junior: the list scrolls one way only - the scrolling
+        // area's own scrollTop - whether by finger, mouse drag, wheel
+        // or the scrollbar, so the thumb follows every one of them
+        // (teacher's report, 2026-12-09: the thumb did not follow).
+        p.onscroll = UI.updateSpriteScroll;
 
         // scrollbar
         var sb = newHTML('div', 'scrollbar', sprites);
         sb.setAttribute('id', 'scrollbar');
         var sbthumb = newHTML('div', 'sbthumb', sb);
         sbthumb.setAttribute('id', 'sbthumb');
+        sb.ontouchstart = UI.scrollbarDown;
+        sb.onmousedown = UI.scrollbarDown;
 
         // new sprite
         if (ScratchJr.isEditable()) {
@@ -537,7 +544,7 @@ export default class UI {
     static needsScroll () {
         var sc = gn('spritecc');
         var p = sc.parentNode;
-        if (((sc.scrollHeight / p.offsetHeight) == 1) || (gn('spritecc').childElementCount == 0)) {
+        if ((p.scrollHeight <= p.clientHeight + 1) || (gn('spritecc').childElementCount == 0)) {
             gn('scrollbar').setAttribute('class', 'scrollbar off');
         } else {
             gn('scrollbar').setAttribute('class', 'scrollbar on');
@@ -547,29 +554,44 @@ export default class UI {
 
     static updateSpriteScroll () {
         var sc = gn('spritecc');
-        var dy = sc.offsetTop;
-        var p = sc.parentNode;
-        var top = -dy / (sc.scrollHeight / p.offsetHeight);
-        var size = (p.offsetHeight / sc.scrollHeight) * p.offsetHeight;
         var thumb = gn('sbthumb');
-        thumb.style.height = size + 'px';
-        thumb.style.top = top + 'px';
+        if (!sc || !thumb) {
+            return;
+        }
+        var p = sc.parentNode;
+        if (!p.scrollHeight || !p.clientHeight) {
+            return;
+        }
+        var ratio = p.scrollHeight / p.clientHeight;
+        thumb.style.height = (p.clientHeight / ratio) + 'px';
+        thumb.style.top = (p.scrollTop / ratio) + 'px';
     }
 
     static scrollContents (dy) {
-        var sc = gn('spritecc');
-        var valy = sc.offsetTop - dy;
-        if (valy > 0) {
-            valy = 0;
+        gn('spritecc').parentNode.scrollTop += dy;
+    }
+
+    // Mirise Junior: the scrollbar can be grabbed (mouse or finger).
+    // A press beside the thumb first centres the thumb there.
+    static scrollbarDown (e) {
+        if (e.touches && (e.touches.length > 1)) {
+            return;
         }
-        var transition = {
-            duration: 0.5,
-            transition: 'ease-out',
-            style: {
-                top: valy + 'px'
-            }
+        e.preventDefault();
+        e.stopPropagation();
+        var sb = gn('scrollbar');
+        var p = gn('spritecc').parentNode;
+        var thumb = gn('sbthumb');
+        var ratio = p.scrollHeight / p.clientHeight;
+        var ly = localy(sb, Events.getTargetPoint(e).y);
+        if ((ly < thumb.offsetTop) || (ly > (thumb.offsetTop + thumb.offsetHeight))) {
+            p.scrollTop = (ly - (thumb.offsetHeight / 2)) * ratio;
+        }
+        var drag = function (ev) {
+            var y = Events.getTargetPoint(ev).y;
+            p.scrollTop += ((y - Events.dragmousey) / elementScale(sb)) * ratio;
         };
-        CSSTransition(sc, transition);
+        Events.startDrag(e, sb, UI.ignoreEvent, UI.ignoreEvent, drag, UI.ignoreEvent);
     }
 
     static spriteInView (spr) {
@@ -578,19 +600,18 @@ export default class UI {
         if (!achild) {
             return;
         }
-        var h = gn('spritecc').parentNode.offsetHeight;
-        var scroll = -gn('spritecc').offsetTop;
-        var dy = -gn('spritecc').offsetTop;
-        if ((achild.offsetTop + achild.offsetHeight + scroll) > h) {
-            dy = h - (achild.offsetTop + achild.offsetHeight);
+        var p = sc.parentNode;
+        sc.style.top = '0px';
+        var h = p.clientHeight;
+        var s = p.scrollTop;
+        var bottom = achild.offsetTop + achild.offsetHeight;
+        if ((bottom - s) > h) {
+            s = bottom - h;
         }
-        if (achild.offsetTop <= scroll) {
-            dy = achild.offsetTop + scroll;
+        if (achild.offsetTop < s) {
+            s = achild.offsetTop;
         }
-        if (dy > 0) {
-            dy = 0;
-        }
-        sc.style.top = dy + 'px';
+        p.scrollTop = Math.max(0, s);
         UI.needsScroll();
     }
 
@@ -631,6 +652,12 @@ export default class UI {
         if (!tb) {
             if (ScratchJr.shaking) {
                 ScratchJr.clearSelection();
+            }
+            // Mirise Junior: a drag between or below the characters
+            // scrolls the list too (with a mouse nothing else did).
+            if (gn('scrollbar').className != 'scrollbar off') {
+                Events.startDrag(e, gn('spritecc'), UI.prepareToScroll, UI.stopScroll,
+                    UI.spriteScolling, UI.ignoreEvent);
             }
             return;
         }
@@ -680,16 +707,7 @@ export default class UI {
         var deltay = Events.dragmousey - pt.y;
         Events.dragmousey = pt.y;
         var sc = gn('spritecc');
-        var dy = sc.offsetTop;
-        dy -= deltay;
-        var p = sc.parentNode;
-        if (dy > 0) {
-            dy = 0;
-        }
-        if ((dy + sc.offsetHeight) < p.offsetHeight) {
-            dy = p.offsetHeight - sc.offsetHeight;
-        }
-        sc.style.top = dy + 'px';
+        sc.parentNode.scrollTop += deltay / elementScale(sc);
         UI.updateSpriteScroll();
     }
 
