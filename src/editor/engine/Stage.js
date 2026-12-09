@@ -636,12 +636,29 @@ export default class Stage {
         var sprite = ScratchJr.getSprite();
         ScratchAudio.sndFX('cut.wav');
         list.splice(n, 1);
-        spr.div.parentNode.removeChild(spr.div);
-        if (sc) {
+        // Mirise Junior: a character whose image never loaded is
+        // only half built (no thumbnail link, possibly detached), and
+        // removing it threw here - the child could not delete the
+        // broken character (teacher's report, 2026-12-09). Remove
+        // whatever parts exist.
+        if (spr.div && spr.div.parentNode) {
+            spr.div.parentNode.removeChild(spr.div);
+        }
+        if (sc && sc.parentNode) {
             sc.parentNode.removeChild(sc);
         }
         page.sprites = JSON.stringify(list);
-        th.parentNode.removeChild(th);
+        if (th && th.parentNode) {
+            th.parentNode.removeChild(th);
+        }
+        var costumes = gn('spritecc');
+        if (costumes) {
+            for (var i = costumes.childElementCount - 1; i >= 0; i--) {
+                if (costumes.childNodes[i].owner == id) {
+                    costumes.removeChild(costumes.childNodes[i]);
+                }
+            }
+        }
         if (sprite && (sprite.id == spr.id)) {
             var sprites = page.getSprites();
             page.setCurrentSprite((sprites.length > 0) ? gn(sprites[0]).owner : undefined);
