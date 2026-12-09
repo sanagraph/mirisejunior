@@ -697,7 +697,14 @@
         var st = document.createElement('style');
         st.setAttribute('data-mirise-keep', '1');
         st.textContent = 'img, svg, canvas { -webkit-touch-callout: none; -webkit-user-drag: none; ' +
-            '-webkit-user-select: none; user-select: none; }';
+            '-webkit-user-select: none; user-select: none; }' +
+            // No browser scrollbars anywhere: the app draws its own
+            // (the character list has a grey bar of its own). The CSS
+            // only hid them with ::-webkit-scrollbar, which Android's
+            // overlay scrollbars ignore, so the character list showed
+            // two (teacher's report, 2026-12-09).
+            '* { scrollbar-width: none; } ' +
+            '*::-webkit-scrollbar { display: none; width: 0; height: 0; }';
         (document.head || document.documentElement).appendChild(st);
     })();
 
@@ -770,7 +777,7 @@
         window.__miriseBackGuard = true;
         var DEPTH = 10;
         var info = window.MiriseShim = {
-            build: 14,
+            build: 15,
             backGuard: true,
             pushes: 0,
             pops: 0,
