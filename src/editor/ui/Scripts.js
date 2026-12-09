@@ -117,6 +117,7 @@ export default class Scripts {
         }
         this.flowCaret = null;
         Events.dragDiv.removeChild(b);
+        b.dragScale = undefined; // back inside the zoomed pane
         this.sc.appendChild(b);
         //  b.owner.drop();
         b.owner.moveBlock(dx, dy);

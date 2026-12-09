@@ -123,6 +123,8 @@ export default class ScriptsPane {
         if (!canvas.isReporter && canvas.parentNode) {
             canvas.parentNode.removeChild(canvas);
         }
+        canvas.dragScale = (zs !== 1) ? zs : undefined;
+        canvas.style.transformOrigin = '0 0';
         Events.move3D(canvas, mx, my);
         canvas.style.zIndex = ScratchJr.dragginLayer;
         Events.dragDiv.appendChild(canvas);
@@ -174,16 +176,19 @@ export default class ScriptsPane {
         canvas.origin = 'scripts';
         var hm = new WebKitCSSMatrix(window.getComputedStyle(held.canvas).webkitTransform);
         var bm = new WebKitCSSMatrix(window.getComputedStyle(canvas).webkitTransform);
-        var hx = hm.m41 + bm.m41;
-        var hy = hm.m42 + bm.m42;
+        // The held stack is drawn at the pane's zoom (dragScale), so
+        // the piece's offset inside it is scaled on screen.
+        var hs = held.canvas.dragScale || 1;
+        var hx = hm.m41 + (bm.m41 * hs);
+        var hy = hm.m42 + (bm.m42 * hs);
         b.detachBlock();
         if (canvas.parentNode) {
             canvas.parentNode.removeChild(canvas);
         }
         Events.dragDiv.appendChild(canvas);
-        canvas.style.webkitTransform = 'translate3d(' + hx + 'px,' + hy + 'px, 0)';
         canvas.left = hx;
         canvas.top = hy;
+        Events.setDragScale(canvas, hs);
         canvas.startx = hx;
         canvas.starty = hy;
         canvas.style.zIndex = ScratchJr.dragginLayer;
@@ -251,7 +256,8 @@ export default class ScriptsPane {
         }
         var dragList = mt ? mt.dragList : script.dragList;
         var limit = gn('palette').parentNode.offsetTop + gn('palette').parentNode.offsetHeight;
-        var ycor = dy + (mt ? mt.canvas : Events.dragcanvas).offsetHeight;
+        var held = mt ? mt.canvas : Events.dragcanvas;
+        var ycor = dy + (held.offsetHeight * (held.dragScale || 1));
         if (ycor < limit) {
             script.removeCaret();
         } else {

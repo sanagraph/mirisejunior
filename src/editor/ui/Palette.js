@@ -14,6 +14,7 @@ import Rectangle from '../../geom/Rectangle';
 import DrawPath from '../../utils/DrawPath';
 import ScratchAudio from '../../utils/ScratchAudio';
 import Record from './Record';
+import ScriptsZoom from './ScriptsZoom';
 import {frame, gn, localx, newHTML, scaleMultiplier, isTablet, newDiv,
     setProps, globalx, localy, globaly, drawScaled, newCanvas,
     setCanvasSize, hitRect, writeText, getStringSize} from '../../utils/lib';
@@ -276,9 +277,14 @@ export default class Palette {
                 return;
             }
         }
-        var mx = Events.dragmousex - frame.offsetLeft - localx(Events.dragthumbnail, Events.dragmousex);
-        var my = Events.dragmousey - frame.offsetTop - localy(Events.dragthumbnail, Events.dragmousey);
+        // Mirise Junior: a new block takes the scripts pane's zoom as
+        // soon as it is picked up, so it is the size it will land at;
+        // the grab point is scaled with it to stay under the finger.
+        var zs = ScriptsZoom.scale();
+        var mx = Events.dragmousex - frame.offsetLeft - (localx(Events.dragthumbnail, Events.dragmousex) * zs);
+        var my = Events.dragmousey - frame.offsetTop - (localy(Events.dragthumbnail, Events.dragmousey) * zs);
         Events.dragcanvas = Events.dragthumbnail.owner.duplicateBlock(mx, my, sc.spr).div;
+        Events.setDragScale(Events.dragcanvas, zs);
         Events.dragcanvas.style.zIndex = ScratchJr.dragginLayer;
         Events.dragDiv.appendChild(Events.dragcanvas);
         // Events.dragcanvas.owner.lift();
@@ -496,7 +502,9 @@ export default class Palette {
         if (pt && !pt.x) {
             pt = null;
         }
-        var box = new Rectangle(el.left / scale, el.top / scale, el.offsetWidth / scale, el.offsetHeight / scale);
+        var ds = el.dragScale || 1; // drawn at the pane's zoom while held
+        var box = new Rectangle(el.left / scale, el.top / scale,
+            el.offsetWidth * ds / scale, el.offsetHeight * ds / scale);
         var box2 = new Rectangle(globalx(gn('palette')), globaly(gn('palette')),
                                  gn('palette').offsetWidth, gn('palette').offsetHeight);
         if ((sc.flowCaret != null) && ((sc.flowCaret.prev != null) ||
@@ -547,7 +555,9 @@ export default class Palette {
 
     static getHittedThumb (el, div, scale) {
         scale = typeof scale !== 'undefined' ? scale : 1;
-        var box1 = new Rectangle(el.left / scale, el.top / scale, el.offsetWidth / scale, el.offsetHeight / scale);
+        var ds = el.dragScale || 1;
+        var box1 = new Rectangle(el.left / scale, el.top / scale,
+            el.offsetWidth * ds / scale, el.offsetHeight * ds / scale);
         var area = 0;
         var res = null;
         var dh = div.parentNode.scrollTop;

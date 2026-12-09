@@ -248,7 +248,29 @@ export default class Events {
         var mtx = new WebKitCSSMatrix(window.getComputedStyle(el).webkitTransform);
         el.top = dy + mtx.m42;
         el.left = dx + mtx.m41;
-        el.style.webkitTransform = 'translate3d(' + el.left + 'px,' + el.top + 'px, 0)';
+        el.style.webkitTransform = 'translate3d(' + el.left + 'px,' + el.top + 'px, 0)' +
+            Events.dragScaleCSS(el);
+    }
+
+    /* Mirise Junior: a block being dragged lives in dragDiv, outside
+       the zoomed scripts container, so it showed at 100% while held
+       even when the pane was pinched smaller (teacher's report,
+       2026-12-09: "small should stay small while dragging"). The
+       drag gives it the pane's scale for as long as it is held;
+       its left/top stay the top-left corner (transform-origin 0 0),
+       so every drop computation is unchanged. Cleared on drop. */
+    static setDragScale (el, s) {
+        if (!el) {
+            return;
+        }
+        el.dragScale = (s && s !== 1) ? s : undefined;
+        el.style.transformOrigin = '0 0';
+        el.style.webkitTransform = 'translate3d(' + (el.left || 0) + 'px,' + (el.top || 0) + 'px, 0)' +
+            Events.dragScaleCSS(el);
+    }
+
+    static dragScaleCSS (el) {
+        return el.dragScale ? ' scale(' + el.dragScale + ')' : '';
     }
 
 
