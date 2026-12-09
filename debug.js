@@ -188,6 +188,8 @@
                 out.pushes = s.pushes;
                 out.gesturePushes = s.gesturePushes;
                 out.pops = s.pops;
+                out.closeWatcher = s.closeWatcher;
+                out.closeRequests = s.closeRequests;
                 out.lastPop = s.lastPop;
                 out.standalone = s.standalone;
             } else {
