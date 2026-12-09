@@ -15,6 +15,11 @@ let hidden = true;
 // the active sprite (its cell is 0, no signs, both directions).
 let relative = false;
 let lastRelCell = '';
+// After a run the circles keep showing how far it went for a moment
+// before the numbering moves to the new cell.
+const REL_HOLD_MS = 1000;
+let relRan = false;
+let relStoppedAt = 0;
 
 export default class Grid {
     static get size () {
@@ -309,33 +314,64 @@ export default class Grid {
         gn('ycursor').style.visibility = 'visible';
         gn('circlenum').style.visibility = 'visible';
         Grid.setCursorsValues(dx, dy);
+        // The numbering follows the sprite - once the program has
+        // stopped: while blocks are moving it the numbers stay put, so
+        // children count from where it started (teacher's request,
+        // 2026-12-09). After a run the circles show the distance for
+        // REL_HOLD_MS, then the numbering moves; a move by hand
+        // renumbers at once.
+        var cell = relative ? Grid.spriteCell() : null;
+        if (relative && ScratchJr.runtime) {
+            if (!ScratchJr.runtime.inactive()) {
+                relRan = true;
+                relStoppedAt = 0;
+            } else {
+                var key = cell ? (cell.x + ',' + cell.y) : '';
+                if (key === lastRelCell) {
+                    relRan = false;
+                    relStoppedAt = 0;
+                } else if (!relRan) {
+                    Grid.renumber();
+                } else {
+                    var now = Date.now();
+                    if (!relStoppedAt) {
+                        relStoppedAt = now;
+                    }
+                    if ((now - relStoppedAt) >= REL_HOLD_MS) {
+                        relRan = false;
+                        relStoppedAt = 0;
+                        Grid.renumber();
+                    }
+                }
+            }
+        }
         // Write the cursor numbers from the mode directly.
         // setCursorsValues skips its own write when the circle has
         // not moved (its y guard compares against the circle's own
         // offset), so after a mode switch the other mode's number
         // would stay on the y cursor until the sprite moves.
+        // In relative mode the circles count the cells from where
+        // the numbering's 0 is - so during a run they count up as
+        // the character moves, and read 0 once it is renumbered
+        // (teacher's request, 2026-12-09).
         var numX = Math.round(dx / size);
         var numY = Math.round(dy / size);
+        var relX = 0;
+        var relY = 0;
+        if (relative && cell && lastRelCell) {
+            var base = lastRelCell.split(',');
+            relX = Math.abs(cell.x - Number(base[0]));
+            relY = Math.abs(cell.y - Number(base[1]));
+        }
         if (gn('xcursor').childNodes[0]) {
             gn('xcursor').childNodes[0].textContent = Localization.localize('GRID_NUMBER', {
-                N: relative ? 0 : numX
+                N: relative ? relX : numX
             });
         }
         if (gn('ycursor').childNodes[0]) {
             gn('ycursor').childNodes[0].textContent = Localization.localize('GRID_NUMBER', {
-                N: relative ? 0 : (15 - numY)
+                N: relative ? relY : (15 - numY)
             });
-        }
-        // The numbering follows the sprite - once the program has
-        // stopped: while blocks are moving it the numbers stay put, so
-        // children count from where it started (teacher's request,
-        // 2026-12-09). The first tick after the run renumbers.
-        if (relative && ScratchJr.runtime && ScratchJr.runtime.inactive()) {
-            var cell = Grid.spriteCell();
-            var key = cell ? (cell.x + ',' + cell.y) : '';
-            if (key !== lastRelCell) {
-                Grid.renumber();
-            }
         }
     }
 
