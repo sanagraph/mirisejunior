@@ -17,7 +17,7 @@ let relative = false;
 let lastRelCell = '';
 // After a run the circles keep showing how far it went for a moment
 // before the numbering moves to the new cell.
-const REL_HOLD_MS = 1000;
+const REL_HOLD_MS = 500;
 let relRan = false;
 let relStoppedAt = 0;
 
