@@ -1,4 +1,5 @@
 import {gn, gotoPage} from '../utils/lib';
+import ScratchAudio from '../utils/ScratchAudio';
 import Localization from '../utils/Localization';
 import OS from '../tablet/OS';
 import Lobby from '../lobby/Lobby';
@@ -15,6 +16,9 @@ export function homeMain () {
 }
 
 function homeGoBack () {
+    // Mirise Junior: the logo sounds like the house buttons
+    // (teacher's request, 2026-12-09; upstream is silent here).
+    ScratchAudio.sndFX('keydown.wav');
     gotoPage('index.html?back=yes');
 }
 

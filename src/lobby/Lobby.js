@@ -48,6 +48,10 @@ export default class Lobby {
         gn('hometab').onclick = function () {
             if (gn('hometab').className != 'home on') {
                 Lobby.setPage('home');
+            } else {
+                // Mirise Junior: already here - still answer the tap
+                // (teacher's request, 2026-12-09).
+                ScratchAudio.sndFX('tap.wav');
             }
         };
         gn('helptab').onclick = function () {
