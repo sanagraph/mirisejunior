@@ -777,7 +777,7 @@
         window.__miriseBackGuard = true;
         var DEPTH = 10;
         var info = window.MiriseShim = {
-            build: 15,
+            build: 16,
             backGuard: true,
             pushes: 0,
             pops: 0,
@@ -1264,8 +1264,21 @@
 
     // spa.js stops the previous screen's sounds and re-applies the
     // soundDone patch to each fresh ScratchAudio.
+    // The app's own feedback sounds (ScratchAudio defaultSounds, served
+    // from sounds/). A screen switch must let them finish: the button
+    // that switches plays its tap and asks for the switch in the same
+    // moment, and pausing it here cut it off after a few milliseconds -
+    // heard or not depending on timing (teacher's report, 2026-12-09).
+    var UI_SOUNDS = ['cut.wav', 'snap.wav', 'copy.wav', 'grab.wav', 'boing.wav', 'tap.wav',
+        'keydown.wav', 'entertap.wav', 'exittap.wav', 'splash.wav'];
+    function isUISound (k) {
+        return UI_SOUNDS.indexOf(k) >= 0 && String(soundURLs[k] || '').indexOf('sounds/') === 0;
+    }
+    // Stops what the screen was playing (sound blocks, recordings);
+    // feedback sounds are left to finish.
     function stopSounds () {
         Object.keys(soundEls).forEach(function (k) {
+            if (isUISound(k)) { return; }
             try { soundEls[k].onended = null; soundEls[k].onerror = null; soundEls[k].pause(); } catch (e) { /* ignore */ }
         });
         if (rec && rec.playEl) { try { rec.playEl.pause(); } catch (e) { /* ignore */ } }
