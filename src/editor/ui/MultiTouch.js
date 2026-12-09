@@ -44,7 +44,8 @@ import ScratchJr from '../ScratchJr';
 import ScriptsPane from './ScriptsPane';
 import ScriptsZoom from './ScriptsZoom';
 import Events from '../../utils/Events';
-import {gn, localx, localy, scaleMultiplier, hit3DRect} from '../../utils/lib';
+import Palette from './Palette';
+import {gn, localx, localy, scaleMultiplier, hit3DRect, hitRect} from '../../utils/lib';
 
 const contexts = new Map(); // pointerId -> drag context
 const panePointers = new Map(); // pointerId -> {x, y}: touches down in the pane
@@ -108,6 +109,47 @@ function blockHit (e) {
     return null;
 }
 
+// The palette block under this pointer, if any.
+function paletteHit (e) {
+    var pal = gn('palette');
+    if (!pal || !e.target || !pal.contains(e.target)) {
+        return null;
+    }
+    var pt = {x: localx(pal, e.clientX), y: localy(pal, e.clientY)};
+    for (var i = 0; i < pal.childElementCount; i++) {
+        var ths = pal.childNodes[i];
+        if (ths.owner && hitRect(ths, pt)) {
+            return ths;
+        }
+    }
+    return null;
+}
+
+function rectsTouch (a, b, pad) {
+    return a.left < b.right + pad && a.right > b.left - pad &&
+        a.top < b.bottom + pad && a.bottom > b.top - pad;
+}
+
+// Another finger's held stack that this drag is being let go over.
+function heldUnder (ctx) {
+    if (!ctx.canvas) {
+        return null;
+    }
+    var mine = ctx.canvas.getBoundingClientRect();
+    for (const other of contexts.values()) {
+        if (other === ctx || !other.picked || !other.canvas || !other.dragList) {
+            continue;
+        }
+        for (var i = 0; i < other.dragList.length; i++) {
+            var d = other.dragList[i].div;
+            if (d && rectsTouch(mine, d.getBoundingClientRect(), 16)) {
+                return other;
+            }
+        }
+    }
+    return null;
+}
+
 function fakeEvent (x, y) {
     return {
         clientX: x,
@@ -157,6 +199,35 @@ export default class MultiTouch {
             return;
         }
         if (ScratchJr.onHold) {
+            return;
+        }
+        // The palette: every finger gets its own drag, so several
+        // blocks can come out at once, also while another finger
+        // holds a stack (teacher's request, 2026-12-09). Recorded
+        // sound blocks keep the legacy path: their long press is the
+        // delete-the-recording gesture.
+        var pb = paletteHit(e);
+        if (pb) {
+            if ((ScratchJr.shaking && ScratchJr.shaking == pb) || pb.owner.blocktype == 'playusersnd') {
+                return;
+            }
+            ScratchJr.blur();
+            ScratchJr.clearSelection();
+            contexts.set(e.pointerId, {
+                multiTouch: true,
+                pointerId: e.pointerId,
+                kind: 'palette',
+                thumbnail: pb,
+                canvas: null,
+                dragList: null,
+                caret: null,
+                picked: false,
+                startx: e.clientX,
+                starty: e.clientY,
+                mousex: e.clientX,
+                mousey: e.clientY
+            });
+            e.preventDefault();
             return;
         }
         // The pane region is the scripts frame, not the zoom
@@ -322,6 +393,17 @@ export default class MultiTouch {
                 contexts.delete(e.pointerId);
                 return;
             }
+            if (ctx.kind === 'palette') {
+                ScriptsPane.pickPaletteBlock(e, ctx);
+                if (!ctx.picked) {
+                    contexts.delete(e.pointerId);
+                    return;
+                }
+                ScriptsPane.draggingBlock(e, ctx);
+                ctx.mousex = e.clientX;
+                ctx.mousey = e.clientY;
+                return;
+            }
             if (ctx.kind === 'ghost') {
                 // Split the held stack at the pressed block. Revalidate
                 // the index: the held list may have changed meanwhile.
@@ -367,6 +449,10 @@ export default class MultiTouch {
             if (e.type !== 'pointerup') {
                 return;
             }
+            if (ctx.kind === 'palette') {
+                Palette.clickBlock(e, ctx.thumbnail); // the help balloon
+                return;
+            }
             if (ctx.kind === 'ghost') {
                 MultiTouch.tapDetach(ctx, e);
                 return;
@@ -388,10 +474,50 @@ export default class MultiTouch {
             }
             return;
         }
+        // Let go over a stack another finger is holding: join it.
+        var target = heldUnder(ctx);
+        if (target && MultiTouch.joinHeld(ctx, target, e)) {
+            return;
+        }
         // Another drag may have used the pane's caret last; refresh this
         // drag's insertion point at the drop position before dropping.
         ScriptsPane.blockFeedback(ctx.canvas.left, ctx.canvas.top, e, ctx);
-        ScriptsPane.dropBlock(e, ctx.canvas, ctx);
+        MultiTouch.drop(ctx, e);
+    }
+
+    static drop (ctx, e) {
+        if (ctx.kind === 'palette') {
+            ScriptsPane.dropPaletteBlock(e, ctx);
+        } else {
+            ScriptsPane.dropBlock(e, ctx.canvas, ctx);
+        }
+    }
+
+    // A drag let go over a stack another finger is holding joins that
+    // stack, which stays in the other hand (as in Antmarch; teacher's
+    // report 2026-12-09: it did nothing). The held stack is put down
+    // where it floats, the drag docks to it by the ordinary rules
+    // (before, after, between, inside a repeat), and the joined strip
+    // is picked straight back up. When the drag would not dock to the
+    // held stack, everything is put back and the drop goes on as usual.
+    static joinHeld (ctx, held, e) {
+        var mine = held.dragList.slice();
+        var keep = mine[0];
+        ScriptsPane.settleHeld(held);
+        ScriptsPane.blockFeedback(ctx.canvas.left, ctx.canvas.top, e, ctx);
+        var sc = ScratchJr.getActiveScript().owner;
+        var c = sc.flowCaret;
+        var joins = !!c && [c.prev, c.next, c.inside].some(function (x) {
+            return x && mine.indexOf(x) >= 0;
+        });
+        if (!joins) {
+            sc.removeCaret();
+            ScriptsPane.liftHeld(held, keep);
+            return false;
+        }
+        MultiTouch.drop(ctx, e);
+        ScriptsPane.liftHeld(held, keep);
+        return true;
     }
 
     // Drop a held stack where it floats now (its own pointer stays

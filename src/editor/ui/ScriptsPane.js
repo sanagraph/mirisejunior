@@ -9,6 +9,7 @@ import Scroll from './Scroll';
 import Menu from '../blocks/Menu';
 import ScratchAudio from '../../utils/ScratchAudio';
 import MultiTouch from './MultiTouch';
+import ScriptsZoom from './ScriptsZoom';
 import {gn, localx, localy, newHTML, isTablet, elementScale,
     globalx, globaly, setCanvasSize, getDocumentHeight, frame} from '../../utils/lib';
 
@@ -293,6 +294,136 @@ export default class ScriptsPane {
     ////////////////////////////////////////////////
     //  Events MouseUP
     ////////////////////////////////////////////////
+
+    // Mirise Junior: a touch drag out of the palette, one per finger
+    // (MultiTouch context, kind 'palette'). Palette.prepareForDrag
+    // does the same for the single legacy drag. The new block takes
+    // the pane's zoom at once; the grab point is scaled with it.
+    static pickPaletteBlock (e, ctx) {
+        var ths = ctx.thumbnail;
+        if (!ths || !ths.owner) {
+            return;
+        }
+        if (!ths.parentNode) { // the palette was redrawn meanwhile
+            ths = Palette.getBlockNamed(ths.owner.blocktype);
+            if (!ths) {
+                return;
+            }
+        }
+        if (!ScratchJr.runtime.inactive()) {
+            ScratchJr.stopStrips();
+        }
+        ScratchAudio.sndFX('grab.wav');
+        ScriptsPane.cleanCarets();
+        var sc = ScratchJr.getActiveScript().owner;
+        sc.flowCaret = null;
+        var zs = ScriptsZoom.scale();
+        var mx = ctx.startx - frame.offsetLeft - (localx(ths, ctx.startx) * zs);
+        var my = ctx.starty - frame.offsetTop - (localy(ths, ctx.starty) * zs);
+        var canvas = ths.owner.duplicateBlock(mx, my, sc.spr).div;
+        Events.setDragScale(canvas, zs);
+        canvas.style.zIndex = ScratchJr.dragginLayer;
+        Events.dragDiv.appendChild(canvas);
+        ctx.canvas = canvas;
+        ctx.dragList = [canvas.owner];
+        sc.dragList = ctx.dragList;
+        sc.prepareCaret(canvas.owner);
+        ctx.caret = sc.flowCaret;
+        ctx.mousex = ctx.startx;
+        ctx.mousey = ctx.starty;
+        ctx.picked = true;
+    }
+
+    // The drop of a palette context (Palette.dropBlockFromPalette for
+    // a MultiTouch drag): into the scripts, or gone.
+    static dropPaletteBlock (e, ctx) {
+        var el = ctx.canvas;
+        var sc = ScratchJr.getActiveScript();
+        sc.owner.dragList = ctx.dragList;
+        if (Palette.getLandingPlace(el, e) == 'scripts') {
+            ScriptsPane.blockDropped(sc, localx(sc, el.left), localy(sc, el.top), el);
+            var spr = sc.owner.spr;
+            Undo.record({
+                action: 'scripts',
+                where: spr.div.parentNode.owner.id,
+                who: spr.id
+            });
+            ScratchJr.storyStart('Palette.dropBlockFromPalette');
+        } else {
+            sc.owner.deleteBlocks();
+        }
+        sc.owner.dragList = [];
+    }
+
+    // Put a held stack back into the pane exactly where it floats,
+    // docked to nothing. Its finger is still down; liftHeld picks it
+    // up again. Used to let another drag join it with the ordinary
+    // docking rules (MultiTouch.joinHeld).
+    static settleHeld (held) {
+        var scEl = ScratchJr.getActiveScript();
+        var head = held.canvas;
+        var hx = localx(scEl, head.left);
+        var hy = localy(scEl, head.top);
+        if (head.parentNode) {
+            head.parentNode.removeChild(head);
+        }
+        head.dragScale = undefined;
+        head.style.zIndex = '';
+        scEl.appendChild(head);
+        head.owner.moveBlock(hx, hy);
+        var list = held.dragList;
+        for (var i = 1; i < list.length; i++) {
+            var d = list[i].div;
+            var fx = hx + (d.left || 0); // followers sit relative to the head
+            var fy = hy + (d.top || 0);
+            if (d.parentNode) {
+                d.parentNode.removeChild(d);
+            }
+            scEl.appendChild(d);
+            list[i].moveBlock(fx, fy);
+        }
+    }
+
+    // Pick the strip that block b belongs to back up into a held
+    // context, without moving it on screen (pickBlock, minus the
+    // pointer).
+    static liftHeld (held, b) {
+        var scEl = ScratchJr.getActiveScript();
+        var sc = scEl.owner;
+        b = b.findFirst();
+        var list = sc.findGroup(b);
+        var head = b.div;
+        var zs = elementScale(scEl);
+        var hl = head.left;
+        var ht = head.top;
+        var rect = scEl.getBoundingClientRect();
+        var dr = Events.dragDiv.getBoundingClientRect();
+        head.startx = hl;
+        head.starty = ht;
+        head.origin = 'scripts';
+        if (head.parentNode) {
+            head.parentNode.removeChild(head);
+        }
+        Events.dragDiv.appendChild(head);
+        head.left = rect.left + (scEl.clientLeft * zs) + (hl * zs) - dr.left;
+        head.top = rect.top + (scEl.clientTop * zs) + (ht * zs) - dr.top;
+        Events.setDragScale(head, zs);
+        head.style.zIndex = ScratchJr.dragginLayer;
+        for (var i = 1; i < list.length; i++) {
+            var d = list[i].div;
+            list[i].moveBlock(d.left - hl, d.top - ht);
+            head.appendChild(d);
+        }
+        held.canvas = head;
+        held.thumbnail = head;
+        held.dragList = list;
+        ScriptsPane.cleanCarets();
+        sc.flowCaret = null;
+        sc.dragList = list;
+        sc.prepareCaret(b);
+        held.caret = sc.flowCaret;
+        held.caretStale = false;
+    }
 
     static dropBlock (e, el, ctx) {
         ctx = (ctx && ctx.multiTouch) ? ctx : null;

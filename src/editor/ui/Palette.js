@@ -15,6 +15,7 @@ import DrawPath from '../../utils/DrawPath';
 import ScratchAudio from '../../utils/ScratchAudio';
 import Record from './Record';
 import ScriptsZoom from './ScriptsZoom';
+import MultiTouch from './MultiTouch';
 import {frame, gn, localx, newHTML, scaleMultiplier, isTablet, newDiv,
     setProps, globalx, localy, globaly, drawScaled, newCanvas,
     setCanvasSize, hitRect, writeText, getStringSize} from '../../utils/lib';
@@ -72,6 +73,12 @@ export default class Palette {
     }
 
     static paletteMouseDown (e) {
+        // Mirise Junior: touches on palette blocks are claimed by the
+        // multi-touch layer (one drag per finger); the legacy single
+        // drag must not start for them too.
+        if (e.touches && MultiTouch.touchActive()) {
+            return;
+        }
         if (isTablet && e.touches && (e.touches.length > 1)) {
             return;
         }

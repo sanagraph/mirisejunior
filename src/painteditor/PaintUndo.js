@@ -103,8 +103,11 @@ export default class PaintUndo {
             index--;
         }
         index--;
-        var snd = (index < 0) ? 'boing.wav' : 'tap.wav';
-        ScratchAudio.sndFX(snd);
+        // Mirise Junior: nothing to undo is silent (teacher's
+        // request, 2026-12-09: no "boing").
+        if (index >= 0) {
+            ScratchAudio.sndFX('tap.wav');
+        }
         if (index < 0) {
             index = 0;
         } else {
@@ -123,8 +126,10 @@ export default class PaintUndo {
             Camera.doAction('undo');
         }
         index++;
-        var snd = (index > buffer.length - 1) ? 'boing.wav' : 'tap.wav';
-        ScratchAudio.sndFX(snd);
+        // Mirise Junior: nothing to redo is silent.
+        if (index <= buffer.length - 1) {
+            ScratchAudio.sndFX('tap.wav');
+        }
         if (index > buffer.length - 1) {
             index = buffer.length - 1;
         } else {
