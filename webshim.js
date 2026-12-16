@@ -21,6 +21,19 @@
     // own timer.
     var nativeSetTimeout = window.setTimeout;
 
+    // Inside the Android app (editions/android, Capacitor) the page is
+    // the same, but a few browser features are the app's job instead:
+    // the back button, sending and saving files, and offline (the
+    // files are inside the APK, so no service worker).
+    var IN_APP = false;
+    try {
+        IN_APP = !!(window.Capacitor && window.Capacitor.isNativePlatform &&
+            window.Capacitor.isNativePlatform());
+    } catch (e) { /* ignore */ }
+    function appPlugin (name) {
+        return (IN_APP && window.Capacitor.Plugins) ? window.Capacitor.Plugins[name] : null;
+    }
+
     // ---------------- MD5 (RFC 1321) ----------------
     function md5cycle (x, k) {
         var a = x[0], b = x[1], c = x[2], d = x[3];
@@ -737,7 +750,7 @@
     // Network-first; the cache is only an offline fallback. sw.js sits
     // next to this file, so its scope is this app's folder only —
     // never the origin root (other apps share this origin).
-    if ('serviceWorker' in navigator) {
+    if (!IN_APP && ('serviceWorker' in navigator)) {
         try {
             var swBase = document.currentScript ? document.currentScript.src : window.location.href;
             navigator.serviceWorker.register(new URL('sw.js', swBase).toString()).catch(function () {});
@@ -777,7 +790,8 @@
         window.__miriseBackGuard = true;
         var DEPTH = 10;
         var info = window.MiriseShim = {
-            build: 16,
+            build: 17,
+            inApp: IN_APP,
             backGuard: true,
             pushes: 0,
             pops: 0,
@@ -790,6 +804,15 @@
                  window.matchMedia('(display-mode: fullscreen)').matches)) ||
                 window.navigator.standalone === true;
         } catch (e) { /* ignore */ }
+        // In the Android app the back button and gesture come to the
+        // app first; with a listener registered Capacitor does nothing
+        // else - no history back, no closing the app.
+        var appBack = appPlugin('App');
+        if (appBack && appBack.addListener) {
+            try {
+                appBack.addListener('backButton', function () { info.appBacks = (info.appBacks || 0) + 1; });
+            } catch (e) { /* ignore */ }
+        }
         function keepPut () {
             try { history.pushState({mirise: 1}, '', location.href); info.pushes++; } catch (e) { /* ignore */ }
         }
@@ -1092,6 +1115,34 @@
         });
     }
 
+    // The Android app: write the file with the Filesystem plugin, then
+    // hand it to the system share sheet (Share plugin), or keep it in
+    // Documents/MiriseJunior.
+    function blobBase64 (blob) {
+        return new Promise(function (resolve, reject) {
+            var r = new FileReader();
+            r.onload = function () { resolve(String(r.result).split(',')[1] || ''); };
+            r.onerror = function () { reject(r.error); };
+            r.readAsDataURL(blob);
+        });
+    }
+    function appShare (fileName, blob) {
+        var fs = appPlugin('Filesystem');
+        var share = appPlugin('Share');
+        return blobBase64(blob).then(function (data) {
+            return fs.writeFile({path: fileName, data: data, directory: 'CACHE'});
+        }).then(function (res) {
+            return share.share({title: fileName, files: [res.uri], dialogTitle: 'さくひんを おくる'});
+        });
+    }
+    function appSave (fileName, blob) {
+        var fs = appPlugin('Filesystem');
+        return blobBase64(blob).then(function (data) {
+            return fs.writeFile({path: 'MiriseJunior/' + fileName, data: data,
+                directory: 'DOCUMENTS', recursive: true});
+        });
+    }
+
     function shareSheet (fileName) {
         var blob = sjrFiles[fileName];
         if (!blob) { return 'error'; }
@@ -1099,7 +1150,8 @@
         if (old) { old.remove(); }
         var file = null;
         try { file = new File([blob], fileName, {type: 'application/zip'}); } catch (e) { /* old browser */ }
-        var canShare = !!(file && navigator.share && navigator.canShare &&
+        var inApp = !!(appPlugin('Filesystem') && appPlugin('Share'));
+        var canShare = inApp || !!(file && navigator.share && navigator.canShare &&
             navigator.canShare({files: [file]}));
         var wrap = document.createElement('div');
         wrap.id = 'mjshare';
@@ -1126,6 +1178,24 @@
             return b;
         }
         function close () { wrap.remove(); }
+        if (inApp) {
+            button('おくる（ドライブ・メール など）', '#28A5DA', function () {
+                appShare(fileName, blob).then(close, function () { /* cancelled */ });
+            });
+            button('ファイルに ほぞん', '#4CAF50', function () {
+                appSave(fileName, blob).then(function () {
+                    fname.textContent = 'ほぞんしました：Documents／MiriseJunior／' + fileName;
+                }, function (err) {
+                    console.warn('save failed', err); // eslint-disable-line no-console
+                    fname.textContent = 'ほぞんできませんでした。「おくる」から ドライブなどに ほぞんしてください。';
+                });
+            });
+            button('とじる', '#9e9e9e', close);
+            wrap.appendChild(box);
+            wrap.onclick = function (e) { if (e.target === wrap) { close(); } };
+            document.body.appendChild(wrap);
+            return '1';
+        }
         if (canShare) {
             button('おくる（AirDrop・ドライブ など）', '#28A5DA', function () {
                 navigator.share({files: [file], title: fileName}).then(close, function () { /* cancelled */ });
@@ -1284,5 +1354,6 @@
         if (rec && rec.playEl) { try { rec.playEl.pause(); } catch (e) { /* ignore */ } }
     }
     window.MiriseWebShim = {md5: md5, dbStmt: dbStmt, dbQuery: dbQuery, version: 1,
-        patchSoundDone: patchSoundDone, stopSounds: stopSounds, importSjr: importSjr};
+        patchSoundDone: patchSoundDone, stopSounds: stopSounds, importSjr: importSjr,
+        inApp: IN_APP};
 })();
