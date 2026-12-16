@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">みらいずジュニア</string>
+    <string name="title_activity_main">みらいずジュニア</string>
+    <string name="package_name">com.sanagraph.mirisejunior</string>
+    <string name="custom_url_scheme">com.sanagraph.mirisejunior</string>
+</resources>

@@ -1,0 +1,22 @@
+{
+  "name": "mirisejunior-android",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mirise Junior as an Android app (Capacitor). The web app in editions/free/src is copied into www/ and packed into the APK.",
+  "scripts": {
+    "www": "sh scripts/build-www.sh",
+    "sync": "sh scripts/build-www.sh && npx cap sync android",
+    "apk:debug": "sh scripts/build-www.sh && npx cap sync android && cd android && ./gradlew assembleDebug",
+    "apk:release": "sh scripts/build-www.sh && npx cap sync android && cd android && ./gradlew assembleRelease"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/share": "^9.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0"
+  }
+}

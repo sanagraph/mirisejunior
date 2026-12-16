@@ -68,7 +68,11 @@ export default class Home {
     static importProject () {
         var input = document.createElement('input');
         input.type = 'file';
-        input.accept = '.sjr,.psjr,.zip,application/zip,application/octet-stream';
+        // The Android app's file picker filters by MIME type, and a
+        // .sjr has none it knows - so there every file is offered.
+        if (!window.MiriseWebShim.inApp) {
+            input.accept = '.sjr,.psjr,.zip,application/zip,application/octet-stream';
+        }
         input.style.display = 'none';
         document.body.appendChild(input);
         input.onchange = function () {

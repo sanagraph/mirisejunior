@@ -1,0 +1,6 @@
+node_modules/
+www/
+# Signing: never commit the key or its passwords.
+*.jks
+*.keystore
+keystore.properties

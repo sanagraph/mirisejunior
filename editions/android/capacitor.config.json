@@ -1,0 +1,8 @@
+{
+  "appId": "com.sanagraph.mirisejunior",
+  "appName": "みらいずジュニア",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  }
+}
